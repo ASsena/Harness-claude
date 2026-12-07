@@ -27,8 +27,8 @@ test('HARNESS_GEMINI_MODEL sobrescreve o modelo', () => {
   assert.equal(resolver('execute-task', { config, env: { HARNESS_GEMINI_MODEL: 'm2' } }).modelo, 'm2');
 });
 
-test('graduation aceita agy', () => {
+test('graduation nunca roda no agy (faz push e PR com permissão)', () => {
   const cfg = { agentes: { graduation: { backend: 'agy', modelo: 'm1' } } };
-  assert.equal(resolver('graduation', { config: cfg, env: {} }).backend, 'agy');
-  assert.equal(resolver('graduation', { config: cfg, env: { HARNESS_BACKEND_GRADUATION: 'claude' } }).backend, 'claude');
+  assert.equal(resolver('graduation', { config: cfg, env: {} }).backend, 'claude');
+  assert.equal(resolver('graduation', { config: cfg, env: { HARNESS_BACKEND_GRADUATION: 'agy' } }).backend, 'claude');
 });

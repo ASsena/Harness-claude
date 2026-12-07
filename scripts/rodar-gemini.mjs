@@ -2,7 +2,7 @@
 // Executa subagentes do harness em Gemini 4 Neon via Antigravity CLI (`agy`).
 //
 //   node rodar-gemini.mjs --smoke [--modelo <id>]      (confere versão, flags, permissões e travas do agy)
-//   node rodar-gemini.mjs --agente <execute-task|fix-task|mockup|graduation> \
+//   node rodar-gemini.mjs --agente <execute-task|fix-task|mockup> \
 //     (--prompt "<texto>" | --prompt-arquivo <caminho> | --prompt-stdin) \
 //     [--workdir tmp/pipeline/wi-<id>] \
 //     [--modelo gemini-4-neon-high] \
@@ -71,28 +71,6 @@ export const AGENT_SPECS = {
     forbidsPlatformWrites: false,
     forbidsMaster: true,
     extraDeny: ['command(devops/scripts/run-gate.ps1)'],
-  },
-  // Orquestrador da graduação. Diferente dos outros, ele COMMITA e integra a master na branch da WI
-  // (git commit/merge liberados); push, PR, az, gh, checkout/switch/reset continuam negados — o push é do
-  // pipeline-agent (Claude), onde vale o hook trava-remoto. Não escreve código de produto: os fixes
-  // vão por rodar-gemini --agente fix-task; review e visual por rodar-claude.mjs.
-  graduation: {
-    agentName: 'harness:graduation-agent',
-    skillRel: path.join('agents', 'graduation-agent.md'),
-    promptRel: path.join('scripts', 'prompts', 'graduation.md'),
-    requiresUnlockedPlatform: false,
-    // Não compara `git status platform/` antes×depois: o merge da master e o commit mudam esse estado de forma legítima.
-    // A proteção aqui são as regras de deny de write_file/edit_file abaixo.
-    forbidsPlatformWrites: false,
-    forbidsMaster: true,
-    allowsCommit: true,
-    allowGit: ['command(git commit)', 'command(git merge)'],
-    extraDeny: [
-      'write_file(platform/)',
-      'edit_file(platform/)',
-      'write_file(libs/)',
-      'edit_file(libs/)',
-    ],
   },
   mockup: {
     agentName: 'harness:mockup-agent',
@@ -645,7 +623,7 @@ function parseCli(argv) {
 function usage() {
   console.error(
     'Uso: node rodar-gemini.mjs --smoke [--modelo <id>]\n' +
-    '     node rodar-gemini.mjs --agente <execute-task|fix-task|mockup|graduation> ' +
+    '     node rodar-gemini.mjs --agente <execute-task|fix-task|mockup> ' +
     '(--prompt "<texto>" | --prompt-arquivo <caminho> | --prompt-stdin) ' +
     '[--workdir <pasta>] [--modelo <id>] [--resume <conv_id>] [--timeout <seg>] [--cwd <dir>] [--dry-run]'
   );

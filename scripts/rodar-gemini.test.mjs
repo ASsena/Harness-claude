@@ -218,18 +218,11 @@ describe('buildBriefing, buildAgyArgs e CLI --dry-run', () => {
   });
 });
 
-import { buildSessionSettings as _bss, AGENT_SPECS as _specs } from './rodar-gemini.mjs';
+import { AGENT_SPECS as _specs } from './rodar-gemini.mjs';
 import { test as _t } from 'node:test';
 import _assert from 'node:assert/strict';
-_t('graduation: libera commit/merge, mantém push, checkout e remoto negados', () => {
-  const deny = _bss('graduation').permissions.deny;
-  _assert.ok(!deny.includes('command(git commit)'));
-  _assert.ok(!deny.includes('command(git merge)'));
-  for (const r of ['command(git push)', 'command(git checkout)', 'command(git reset)', 'command(gh)', 'command(az)', 'write_file(.claude/settings.json)', 'write_file(platform/)']) {
-    _assert.ok(deny.includes(r), r);
-  }
-  _assert.ok(_bss('execute-task').permissions.deny.includes('command(git commit)'));
-  _assert.equal(_specs.graduation.allowsCommit, true);
+_t('graduation não tem runner agy (faz push e PR com permissão, só no Claude)', () => {
+  _assert.equal(_specs.graduation, undefined);
 });
 
 describe('compatibilidade do agy e negações silenciosas', () => {
@@ -318,7 +311,7 @@ describe('travas do git dentro da sessão do agy', () => {
   });
 
   it('regras de negação cobrem --no-verify e core.hooksPath em todos os agentes', () => {
-    for (const agente of ['execute-task', 'fix-task', 'mockup', 'graduation']) {
+    for (const agente of ['execute-task', 'fix-task', 'mockup']) {
       const deny = buildSessionSettings(agente).permissions.deny;
       for (const r of ['command(git commit --no-verify)', 'command(git push --no-verify)', 'command(git -c core.hooksPath)', 'command(git config core.hooksPath)']) {
         assert.ok(deny.includes(r), `${agente}: ${r}`);

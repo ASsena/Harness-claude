@@ -5,7 +5,8 @@
 //   node modelos.mjs --json            → imprime a tabela resolvida
 //
 // Env sobrescreve o arquivo: HARNESS_BACKEND_<AGENTE> (execute-task → EXECUTE_TASK).
-// Só `execute-task`, `fix-task`, `mockup` e `graduation` têm runner agy; qualquer outro agente em `agy` cai para claude.
+// Só `execute-task`, `fix-task` e `mockup` têm runner agy; qualquer outro agente em `agy` cai para claude.
+// A graduação faz push e PR com permissão do dev (SendMessage + hook trava-remoto): sempre Claude.
 // Recomendado hoje: só execute-task em agy (ver README, "Medir antes de mover mais coisa para o Gemini").
 
 import fs from 'node:fs';
@@ -13,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const AGY_AGENTS = new Set(['execute-task', 'fix-task', 'mockup', 'graduation']);
+export const AGY_AGENTS = new Set(['execute-task', 'fix-task', 'mockup']);
 const DEFAULT_MODEL = 'gemini-4-neon-high';
 
 export function resolver(agente, { config, env = process.env } = {}) {
