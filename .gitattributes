@@ -1,0 +1,6 @@
+# Tudo em LF no repositório e no checkout, inclusive no Windows (core.autocrlf
+# convertia os arquivos para CRLF e o git diff mostrava arquivos inteiros mudados).
+* text=auto eol=lf
+*.ps1 text eol=lf
+*.png binary
+*.jpg binary

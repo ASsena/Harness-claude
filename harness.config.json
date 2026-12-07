@@ -1,0 +1,13 @@
+{
+  "$comment": "Roteamento de modelos por agente. backend: 'claude' (subagente do Claude Code, usa o model do frontmatter) ou 'agy' (Antigravity CLI via scripts/rodar-gemini.mjs). Sobrescreva por env: HARNESS_BACKEND_<AGENTE> = claude | agy (ex.: HARNESS_BACKEND_EXECUTE_TASK=claude) e HARNESS_GEMINI_MODEL. Fase atual: só execute-task no agy, medindo com `node scripts/tokens.mjs comparar`. fix-task vai para o agy quando as WIs medidas mostrarem economia sem mais rodadas de review; graduation é sempre Claude (faz push e PR com permissão; o modelos.mjs ignora agy para ela).",
+  "agentes": {
+    "execute-task": { "backend": "agy", "modelo": "gemini-4-neon-high" },
+    "fix-task": { "backend": "claude", "modelo": "gemini-4-neon-high" },
+    "mockup": { "backend": "claude" },
+    "code-reviewer": { "backend": "claude" },
+    "visual-check": { "backend": "claude" },
+    "plan-task": { "backend": "claude" },
+    "pipeline": { "backend": "claude" },
+    "graduation": { "backend": "claude" }
+  }
+}

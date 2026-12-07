@@ -54,6 +54,72 @@ O ciclo de uma WI roda em **duas sessões**:
 
 O preparo faz **dois commits**: insumos (spec criada ou alterada) e depois o plano. O SHA-base do manifesto é o `HEAD` entre os dois — o único commit entre ele e a execução é o do plano, só em `.cursor/plans/**`.
 
+## Modelos: Claude planeja e revisa, Antigravity implementa
+
+`harness.config.json` diz qual backend roda cada agente; `node scripts/modelos.mjs <agente>` responde `claude` ou `agy <modelo>`.
+
+| Agente | Padrão hoje | Por quê |
+| --- | --- | --- |
+| `plan-task`, `code-reviewer` | Claude Opus | julgamento; o review por outro modelo pega o que o autor (Gemini) não pega |
+| `pipeline` | Claude Sonnet (era Opus) | só confere, dispara ondas e espera; a sessão inteira relê o contexto a cada chamada, então o modelo dela pesa muito. Para voltar ao Opus: `model: opus` no frontmatter de `agents/pipeline-agent.md` |
+| `graduation`, `mockup`, `visual-check` | Claude Sonnet | orquestração com `SendMessage`, hook `trava-remoto`, artefato e Playwright MCP |
+| `execute-task` | **Antigravity** `gemini-4-neon-high` (`scripts/rodar-gemini.mjs`) | volume de código, com travas de branch, `platform/**`, commit e push |
+| `fix-task` | Claude Sonnet (tem runner `agy`, desligado) | entra no `agy` depois da medição (abaixo) |
+
+Os três com runner `agy` são `execute-task`, `fix-task` e `mockup`; os outros sempre rodam no Claude. A graduação fica no Claude de propósito: ela faz push e PR com a permissão do dev, o que depende do `SendMessage` e do hook `trava-remoto`. `scripts/rodar-claude.mjs` (subagente do harness como `claude -p`, com `--allowedTools` por agente e `--timeout` que encerra a árvore do processo) fica para uso avulso.
+
+Troca rápida sem editar o arquivo: `HARNESS_BACKEND_<AGENTE>=claude|agy` (ex.: `HARNESS_BACKEND_EXECUTE_TASK=claude`), `HARNESS_GEMINI_MODEL=<id>`, `HARNESS_AGY_MODE=<modo>` (o `--mode` do `agy`, padrão `accept-edits`).
+
+### Antes de usar o `agy`
+
+1. **Travas do git** (uma vez por repositório; os worktrees dividem os hooks):
+   `node "<plugin>/scripts/travas-git.mjs" instalar`. Instala `pre-commit`/`pre-merge-commit` (bloqueiam commit e merge com a master em checkout) e `pre-push` (bloqueia push para a master e **qualquer** push feito de dentro do `agy`). Valem para qualquer ferramenta, inclusive você. Sem elas o `rodar-gemini` se recusa a rodar (saída 2). Hook que já existia é preservado e chamado depois.
+
+   São locais (`.git/hooks` não é versionado) e `--no-verify` pula hooks. Por isso, dentro da sessão do `agy`, há mais duas camadas:
+   - **shim do git:** o `rodar-gemini` põe um `git`/`git.cmd` na frente do PATH da sessão que passa por `scripts/git-guarda.mjs` antes do git real. Ele recusa `--no-verify` (em qualquer posição), `commit -n` e trocar `core.hooksPath`;
+   - **conferência dos hooks:** se um hook for apagado ou alterado durante a sessão, é violação (saída 3).
+
+   Quem chama o git pelo caminho absoluto escapa do shim; aí sobram as regras de negação e a conferência do HEAD. A proteção da master no remoto é a política de branch do Azure DevOps.
+2. **Smoke test**: `node "<plugin>/scripts/rodar-gemini.mjs" --smoke`. Num repositório temporário, confere versão mínima (`1.1.8`), que todas as flags usadas aparecem no `agy --help`, saída JSON pelo pipe, uso de tokens no envelope, que o Gemini **consegue** editar arquivo e rodar comando, e que **não consegue** commitar, nem com `--no-verify`. Qualquer falha: saída 5 e os agentes ficam no Claude.
+
+### Códigos de saída do `rodar-gemini`
+
+`0` ok · `2` pré-condição (master, `platform/**` ativa, travas do git ausentes) · `3` violação de trava depois da execução (commit, `.claude/settings.json`) · `4` permissão negada em silêncio (o modo headless do `agy` nega o que precisaria de aprovação, sai `0` e só avisa no stderr; o stderr vai para `<WorkDir>/negacoes-<pedido>.txt`) · `5` `agy` incompatível (versão ou flag) · outro = falha do `agy`.
+
+Retomar uma sessão: `--resume <id>` (vira `--conversation <id>`, a flag documentada do `agy`). Os ids ficam em `<WorkDir>/agy-conversas.txt`.
+
+### Conferência de cada fatia do `agy`
+
+O `pipeline-agent` não confia só no `impl-<fatia>.md` que o Gemini escreveu: roda `scripts/conferir-fatia.mjs` (impl presente, sem negação silenciosa, HEAD intacto, comando de teste citado, arquivo alterado sem dono) e **roda de novo, ele mesmo, os testes dirigidos** que o impl cita.
+
+### Medir antes de mover mais coisa para o Gemini
+
+```
+node scripts/tokens.mjs comparar                 # todas as WIs
+node scripts/tokens.mjs comparar --wi 3778 --wi 3801
+```
+
+Mostra, por WI, o contexto enviado ao Opus, ao Sonnet e ao Gemini, se a implementação foi `gemini` ou `claude`, e quantas vezes o reviewer e o fix rodaram. Compare 2–3 WIs com `execute-task` no `agy` contra WIs parecidas anteriores. Economia real = `opus` e `claude total` caem **sem** `reviews` subir — código que gera mais rodadas de review no Opus come a economia. Só então ligue `fix-task: agy`.
+
+Testes: `node --test scripts/*.test.mjs hooks/*.test.mjs`.
+
+## Fluxo no Orca
+
+Uma WI = um worktree = uma branch, e as duas sessões rodam nesse mesmo worktree:
+
+0. Uma vez por repositório: `node "<plugin>/scripts/travas-git.mjs" instalar` e `node "<plugin>/scripts/rodar-gemini.mjs" --smoke`.
+1. No Orca, crie o worktree da WI (branch da WI, nunca `master`).
+2. Terminal 1, preparo: `claude --agent harness:plan-task-agent "<WI>"`.
+3. Terminal novo no **mesmo worktree**, execução: `claude --agent harness:pipeline-agent "executar wi-<id>"`. As fatias vão para o `agy` por baixo, em paralelo, são conferidas por script e retestadas; review, fix e graduação ficam no Claude.
+4. Outras WIs: outro worktree, outra dupla de terminais. Os worktrees não se enxergam, então rodam em paralelo.
+5. A cada 2–3 WIs: `node scripts/tokens.mjs comparar`.
+
+Por worktree, não por repositório:
+- `tmp/pipeline/wi-<id>/` e `tmp/mockup/` ficam fora do Git, então preparo e execução precisam estar no mesmo worktree.
+- `.claude/settings.json` (a trava de `platform/**`) é uma cópia por worktree: o dev libera e restaura em cada um.
+- Tempos e tokens vão para `%USERPROFILE%\.claude\brixbroker\`, compartilhados, com o `run_id` de cada WI.
+- Os scripts usam o diretório atual como raiz; rode-os da raiz do worktree.
+
 ## Trava de `platform/**` — só o dev libera
 
 O `.claude/settings.json` do repositório nega `Edit`/`Write`/`NotebookEdit` em `platform/**`. **Liberar e restaurar a trava é sempre manual, do dev.** Nenhum agente nem skill edita esse arquivo, roda `git update-index --skip-worktree` nele ou o restaura.
@@ -128,7 +194,7 @@ Resumo de um run: `powershell -File scripts/log-fase.ps1 -Acao resumo -WorkDir t
 
 ## Tokens
 
-Durante um run do pipeline, hooks somam os tokens de cada subagente (`SubagentStop`) e da thread principal (`SessionEnd`, inclusive no `/clear`) em
+Durante um run do pipeline, hooks somam os tokens de cada subagente (`SubagentStop`) e da thread principal (`SessionEnd`, inclusive no `/clear`), e o `rodar-gemini` registra cada sessão do `agy` (`tokens.mjs registrar`; `thinking_tokens` entram como saída), em
 `%USERPROFILE%\.claude\brixbroker\pipeline-tokens.csv`:
 `run_id;wi;quando;fase;agente;agent_id;modelo;chamadas;input;cache_escrita;cache_leitura;output;contexto_total`.
 Resumo: `node scripts/tokens.mjs resumo --workdir tmp/pipeline/wi-<id>`. Fora do pipeline, os hooks não registram nada.
