@@ -3,6 +3,10 @@
 //
 //   node tokens.mjs hook                      (SubagentStop / SessionEnd — lê o JSON do hook no stdin)
 //   node tokens.mjs resumo --workdir <pasta>  (totais do run por fase e por agente)
+//   node tokens.mjs registrar --cwd <raiz> --agente <nome> --modelo <id> [--agent-id <id>]
+//        --chamadas N --input N --cache-escrita N --cache-leitura N --output N
+//                                             (uso vindo de fora do Claude Code, ex.: agy/Gemini)
+//   node tokens.mjs comparar [--wi <id> ...]  (WIs lado a lado: Opus × Sonnet × Gemini, reviews, fixes)
 //
 // Grava em ~/.claude/brixbroker/pipeline-tokens.csv (separador ;, UTF-8 com BOM):
 //   run_id;wi;quando;fase;agente;agent_id;modelo;chamadas;input;cache_escrita;cache_leitura;output;contexto_total
@@ -50,7 +54,7 @@ function sumTranscript(file) {
 }
 
 // Run ativo: o _run-id mais recente em tmp/pipeline/wi-*/.fases; senão um _ultimo-run recente.
-function findRun(cwd) {
+export function findRun(cwd) {
   const base = path.join(cwd, 'tmp', 'pipeline');
   let best = null;
   let dirs = [];
@@ -166,6 +170,87 @@ function adiado() {
   hookFrom(raw);
 }
 
+// Uso vindo de fora do Claude Code (rodar-gemini.mjs). Mesmas colunas do hook; só grava com run ativo.
+function arg(nome) {
+  const i = process.argv.indexOf(nome);
+  return i !== -1 ? process.argv[i + 1] : undefined;
+}
+
+export function linhaRegistrar({ run, agente, modelo, agentId = '', chamadas, input, cacheEscrita, cacheLeitura, output, quando = new Date().toISOString() }) {
+  const n = (x) => Math.max(0, Math.round(Number(x) || 0));
+  const d = [n(chamadas), n(input), n(cacheEscrita), n(cacheLeitura), n(output)];
+  return [run.runId, run.wi, quando, run.fase, agente, agentId, modelo, ...d, d[1] + d[2] + d[3]];
+}
+
+function registrar() {
+  const run = findRun(arg('--cwd') || process.cwd());
+  if (!run) return;
+  const agente = arg('--agente');
+  const modelo = arg('--modelo');
+  if (!agente || !modelo) return;
+  append([linhaRegistrar({
+    run, agente, modelo,
+    agentId: arg('--agent-id') || '',
+    chamadas: arg('--chamadas'),
+    input: arg('--input'),
+    cacheEscrita: arg('--cache-escrita'),
+    cacheLeitura: arg('--cache-leitura'),
+    output: arg('--output'),
+  })]);
+}
+
+// Família do modelo, para comparar WIs: o que interessa é quanto foi para o Opus.
+export function familia(modelo) {
+  const m = String(modelo || '').toLowerCase();
+  if (m.includes('opus')) return 'opus';
+  if (m.includes('sonnet')) return 'sonnet';
+  if (m.includes('haiku')) return 'haiku';
+  if (m.includes('gemini')) return 'gemini';
+  return 'outro';
+}
+
+export function compararLinhas(rows, wis = []) {
+  const porWi = new Map();
+  for (const r of rows) {
+    const wi = r[1] || '(sem wi)';
+    if (wis.length && !wis.includes(wi)) continue;
+    const a = porWi.get(wi) || { opus: 0, sonnet: 0, haiku: 0, gemini: 0, outro: 0, saida: 0, reviews: new Set(), fixes: new Set(), execGemini: 0, execClaude: 0 };
+    const f = familia(r[6]);
+    a[f] += Number(r[12]) || 0;
+    a.saida += Number(r[11]) || 0;
+    const agente = r[4] || '';
+    if (agente.includes('code-reviewer')) a.reviews.add(r[5] || r[2]);
+    if (agente.includes('fix-task')) a.fixes.add(r[5] || r[2]);
+    if (agente.includes('execute-task')) { if (f === 'gemini') a.execGemini += 1; else a.execClaude += 1; }
+    porWi.set(wi, a);
+  }
+  return [...porWi].map(([wi, a]) => ({
+    wi,
+    opus: a.opus, sonnet: a.sonnet, haiku: a.haiku, gemini: a.gemini, outro: a.outro,
+    claude: a.opus + a.sonnet + a.haiku,
+    saida: a.saida,
+    reviews: a.reviews.size,
+    fixes: a.fixes.size,
+    implementacao: a.execGemini && !a.execClaude ? 'gemini' : a.execClaude && !a.execGemini ? 'claude' : a.execGemini ? 'misto' : '—',
+  }));
+}
+
+function comparar() {
+  const wis = [];
+  process.argv.forEach((a, i) => { if (a === '--wi') wis.push(String(process.argv[i + 1]).replace(/^wi-/, '')); });
+  const tabela = compararLinhas(readCsvRows(), wis);
+  if (!tabela.length) { console.log('Nenhum token registrado para essas WIs.'); return; }
+  const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
+  const cols = ['wi', 'impl', 'opus', 'sonnet', 'gemini', 'claude total', 'reviews', 'fixes'];
+  console.log('Contexto enviado por família de modelo (preparo + execução), invocações de review e de fix:\n');
+  console.log(cols.map((c) => c.padStart(12)).join(''));
+  for (const t of tabela) {
+    console.log([t.wi, t.implementacao, k(t.opus), k(t.sonnet), k(t.gemini), k(t.claude), String(t.reviews), String(t.fixes)].map((c) => String(c).padStart(12)).join(''));
+  }
+  console.log('\nCompare WIs de tamanho parecido. Economia real = "claude total" e "opus" caem sem "reviews" subir.');
+  console.log(`CSV: ${CSV}`);
+}
+
 function resumo() {
   const i = process.argv.indexOf('--workdir');
   const wd = i !== -1 ? process.argv[i + 1] : null;
@@ -196,10 +281,16 @@ function resumo() {
   console.log(`\nTotal de contexto enviado: ${k(total)}. CSV: ${CSV}`);
 }
 
-try {
-  if (process.argv[2] === 'hook') hook();
-  else if (process.argv[2] === 'adiado') adiado();
-  else if (process.argv[2] === 'resumo') resumo();
-  else console.error('uso: tokens.mjs hook | resumo --workdir <pasta>');
-} catch { /* nunca bloqueia */ }
-process.exit(0);
+import { fileURLToPath } from 'node:url';
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    if (process.argv[2] === 'hook') hook();
+    else if (process.argv[2] === 'adiado') adiado();
+    else if (process.argv[2] === 'resumo') resumo();
+    else if (process.argv[2] === 'registrar') registrar();
+    else if (process.argv[2] === 'comparar') comparar();
+    else console.error('uso: tokens.mjs hook | resumo --workdir <pasta> | registrar ... | comparar [--wi <id> ...]');
+  } catch { /* nunca bloqueia */ }
+  process.exit(0);
+}

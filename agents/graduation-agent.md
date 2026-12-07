@@ -217,6 +217,18 @@ O mesmo grafo vale para os fixes de M, G e E.
 
 ### 3. Ciclo review ↔ fix (máx 3 rodadas) — só testes dirigidos
 
+**Backend dos fixes (vale para todo "invoque o `fix-task-agent`" abaixo — R, M, G e E).**
+Rode `node "${CLAUDE_PLUGIN_ROOT}/scripts/modelos.mjs" fix-task`: `claude` → Agent
+`harness:fix-task-agent`; `agy <modelo>` → Bash (em segundo plano, um por grupo, no
+mesmo bloco) `node "${CLAUDE_PLUGIN_ROOT}/scripts/rodar-gemini.mjs" --agente fix-task --modelo <modelo> --workdir <WorkDir> --prompt-arquivo <WorkDir>/pedido-fix-<id>.md`,
+com o mesmo conteúdo do pedido (relatório, IDs do grupo, saída, trava). Use
+`run_in_background` e espere todos: o Bash em primeiro plano é cortado em 10
+minutos. Saída `3` = violação de trava pós-execução: pare e escale. Saída `4` =
+permissão negada em silêncio no `agy` (`negacoes-<pedido>.txt`): o fix não é
+confiável — refaça aquele grupo no `fix-task-agent` do Claude e registre. Saída
+`2` (travas do git ausentes, master, `platform/**`) ou `5` (`agy` incompatível)
+ou falha ao iniciar: caia para o `fix-task-agent` do Claude e registre no relatório.
+
 **Se houver grupos paralelos:** invoque **um `harness:fix-task-agent` por grupo**,
 todos em paralelo (múltiplas chamadas Agent no mesmo bloco). Cada agente
 recebe:

@@ -1,6 +1,6 @@
 ---
 name: pipeline-agent
-model: opus
+model: sonnet
 description: >
   Executor do pipeline de uma WI já preparada pelo plan-task-agent: confere
   a entrega do preparo (plano aprovado e commitado, preflight.md, ondas.md),
@@ -105,7 +105,9 @@ PowerShell, CSV aberto no Excel), avise o dev uma vez e siga sem registrar.
 
 ## Contexto da thread principal
 
-Você roda em Opus e, a cada turno, relê todo o contexto acumulado: o custo
+Você roda em Sonnet (o trabalho aqui é conferir, disparar e esperar; o
+julgamento pesado é do reviewer em Opus) e, a cada turno, relê todo o
+contexto acumulado: o custo
 da sessão é `chamadas × contexto`. Em sessões medidas antes desta regra, a
 thread principal do pipeline passou de 200k em três quartos das chamadas,
 com pico de 670k. Você é **orquestrador**: quem lê código e roda testes são
@@ -185,8 +187,41 @@ projeto de teste (contrário às regras do grafo), rode-as **em sequência**
 dentro da onda e registre o desvio no relatório — segurança antes de
 velocidade.
 
-Para cada onda, invoque **um `harness:execute-task-agent` por fatia** da onda,
-todos em paralelo (usando múltiplas chamadas Agent no mesmo bloco).
+**Backend da implementação.** Antes da primeira onda, rode
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/modelos.mjs" execute-task`:
+
+- `claude` → um `harness:execute-task-agent` por fatia (Agent), como abaixo.
+- `agy <modelo>` → uma chamada **Bash em segundo plano por fatia**
+  (`run_in_background`), no mesmo bloco (paralelo), em vez de Agent:
+  `node "${CLAUDE_PLUGIN_ROOT}/scripts/rodar-gemini.mjs" --agente execute-task --modelo <modelo> --workdir <WorkDir> --prompt-arquivo <WorkDir>/pedido-<fatia>.md`
+  (rode da raiz do worktree da WI). O `pedido-<fatia>.md` leva exatamente o que
+  a lista abaixo manda dar ao agente — grave-o antes. A saída continua em
+  `<WorkDir>/impl-<fatia>.md`. Espere todas as chamadas da onda terminarem
+  (não use Bash em primeiro plano: o teto de 10 minutos corta a fatia).
+  Código de saída:
+  - `0` ok — siga para a conferência do passo 4.
+  - `2` pré-condição: master, `platform/**` ativa ou **travas do git ausentes**
+    (o stderr traz o comando `travas-git.mjs instalar`; ofereça ao dev rodar).
+  - `3` **violação pós-execução** (commit, `.claude/settings.json` tocado) — pare e
+    leve ao dev, não reexecute.
+  - `4` **permissão negada em silêncio** na sessão do agy (o stderr fica em
+    `<WorkDir>/negacoes-<fatia>.txt`): a fatia não é confiável. Não reexecute no
+    `agy`; leve ao dev com a recomendação de refazer a fatia no Claude
+    (`execute-task-agent`).
+  - `5` `agy` incompatível (versão ou flag ausente): avise o dev, peça
+    `node "${CLAUDE_PLUGIN_ROOT}/scripts/rodar-gemini.mjs" --smoke` e, para esta
+    sessão, use o `execute-task-agent` do Claude.
+  - outro = falha do agente (reporte; os demais da onda terminam).
+
+  Para retomar uma fatia interrompida, use `--resume <conversation_id>` (vira
+  `--conversation` no `agy`; o id está no stderr, `conv=`, e em
+  `<WorkDir>/agy-conversas.txt`). Os tokens entram no mesmo CSV, com o modelo
+  do Gemini. Se o `agy` não estiver instalado, avise o dev e ofereça
+  `HARNESS_BACKEND_EXECUTE_TASK=claude` para a sessão.
+
+Para cada onda, invoque **um agente de implementação por fatia** da onda
+(`execute-task-agent` ou `rodar-gemini.mjs`, conforme o backend), todos em
+paralelo (múltiplas chamadas no mesmo bloco).
 
 Cada agente recebe:
 - O caminho do plano.
@@ -210,6 +245,18 @@ rode um único `harness:execute-task-agent` com todas as fatias em ordem — sem
 paralelismo.
 
 ### 4. Reconciliar após cada onda
+
+**Fatias que rodaram no `agy`: conferência determinística primeiro.** Para cada
+uma, rode
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/conferir-fatia.mjs" --workdir <WorkDir> --fatia <fatia> --head <HEAD do preparo>`.
+Saída `1` (impl ausente, negação silenciosa, commit, nenhum comando de teste
+citado): trate como fatia com falha — leve ao dev com a recomendação de
+refazê-la no `execute-task-agent` do Claude. Com saída `0`, **rode você mesmo,
+em sequência, os comandos listados em `rode de novo`** (um projeto de teste por
+vez, saída em `<WorkDir>/reteste-<fatia>.txt`, lendo só o resumo final). Teste
+vermelho que o impl dizia verde = a fatia volta para o implementador com o
+trecho da falha. Os `aviso:` (arquivo sem dono) entram na verificação de
+colisão abaixo.
 
 Ao fim de **cada onda**, leia os `impl-*.md` dela. Se algum agente
 registrou dúvida abaixo de 95%, leve ao dev (`AskUserQuestion`), registre a
@@ -241,9 +288,25 @@ Só siga para a graduação com a verificação limpa.
 
 ### 5. Graduar
 
-Invoque o `harness:graduation-agent` passando o caminho do plano e a pasta de
-trabalho (`WorkDir`, com `preflight.md` e `impl-*.md`), e a regra da trava
-(acima). Ele cronometra as próprias subfases na mesma pasta, então elas
+Rode `node "${CLAUDE_PLUGIN_ROOT}/scripts/modelos.mjs" graduation`:
+
+- `claude` → invoque o `harness:graduation-agent` (Agent).
+- `agy <modelo>` → grave o pedido em `<WorkDir>/pedido-graduacao.md` (o mesmo
+  conteúdo abaixo) e rode
+  `node "${CLAUDE_PLUGIN_ROOT}/scripts/rodar-gemini.mjs" --agente graduation --modelo <modelo> --workdir <WorkDir> --prompt-arquivo <WorkDir>/pedido-graduacao.md`
+  (primeiro plano; pode demorar — use timeout longo). A resposta final é o
+  resultado ou uma linha `Escalado: …`. O `conversation_id` fica em
+  `<WorkDir>/agy-conversas.txt` (última linha `graduation`); para retomar após
+  uma escalação, grave as decisões no arquivo e rode o mesmo comando com
+  `--resume <id>` e um pedido curto ("decisões gravadas em `<arquivo>`; retome").
+  Sem `SendMessage` nesse modo. Saída `3` = violação de trava (commit com
+  `.claude/settings.json`, troca de branch): pare e leve ao dev. Se o `agy` não
+  iniciar, ofereça `HARNESS_BACKEND_GRADUATION=claude`.
+  **O push e o PR continuam seus** (Claude, com o hook `trava-remoto`): a
+  graduação em Gemini só chega até o commit.
+
+Passe o caminho do plano e a pasta de trabalho (`WorkDir`, com `preflight.md` e
+`impl-*.md`), e a regra da trava (acima). Ele cronometra as próprias subfases na mesma pasta, então elas
 caem no mesmo run, e conduz review ↔ fix → integração da master → gate →
 commit.
 
@@ -271,7 +334,8 @@ Para qualquer um deles:
    (`Decisão do dev: …`), e feche a fase.
 4. Retome o graduation-agent com `SendMessage` para o mesmo agente
    ("decisões gravadas em `<arquivo>`; retome"); se não der, uma invocação
-   nova com a pasta de trabalho — ele retoma pelo `estado.md`.
+   nova com a pasta de trabalho — ele retoma pelo `estado.md`. Com a
+   graduação em `agy`, é o `--resume` descrito no passo 5.
 
 Se o dev mandar parar, diga isso ao graduation-agent na retomada: ele
 encerra pelo caminho de "parado pelo dev" (derruba servidores, aborta merge
