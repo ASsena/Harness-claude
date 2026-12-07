@@ -5,8 +5,8 @@
 //   node tokens.mjs resumo --workdir <pasta>  (totais do run por fase e por agente)
 //   node tokens.mjs registrar --cwd <raiz> --agente <nome> --modelo <id> [--agent-id <id>]
 //        --chamadas N --input N --cache-escrita N --cache-leitura N --output N
-//                                             (uso vindo de fora do Claude Code, ex.: agy/Gemini)
-//   node tokens.mjs comparar [--wi <id> ...]  (WIs lado a lado: Opus × Sonnet × Gemini, reviews, fixes)
+//                                             (uso vindo de fora do Claude Code: grok e agy, pelo rodar-agente.mjs)
+//   node tokens.mjs comparar [--wi <id> ...]  (WIs lado a lado: Opus × Sonnet × Grok × Gemini, reviews, pré-reviews, fixes)
 //
 // Grava em ~/.claude/brixbroker/pipeline-tokens.csv (separador ;, UTF-8 com BOM):
 //   run_id;wi;quando;fase;agente;agent_id;modelo;chamadas;input;cache_escrita;cache_leitura;output;contexto_total
@@ -170,7 +170,7 @@ function adiado() {
   hookFrom(raw);
 }
 
-// Uso vindo de fora do Claude Code (rodar-gemini.mjs). Mesmas colunas do hook; só grava com run ativo.
+// Uso vindo de fora do Claude Code (rodar-agente.mjs: grok e agy). Mesmas colunas do hook; só grava com run ativo.
 function arg(nome) {
   const i = process.argv.indexOf(nome);
   return i !== -1 ? process.argv[i + 1] : undefined;
@@ -206,7 +206,16 @@ export function familia(modelo) {
   if (m.includes('sonnet')) return 'sonnet';
   if (m.includes('haiku')) return 'haiku';
   if (m.includes('gemini')) return 'gemini';
+  if (m.includes('grok')) return 'grok';
   return 'outro';
+}
+
+const FAMILIAS_CLAUDE = new Set(['opus', 'sonnet', 'haiku']);
+// Quem implementou: a família de cada sessão do execute-task, com as do Claude juntas.
+export function quemImplementou(familias) {
+  const s = new Set([...familias].map((f) => (FAMILIAS_CLAUDE.has(f) ? 'claude' : f)));
+  if (!s.size) return '—';
+  return s.size === 1 ? [...s][0] : 'misto';
 }
 
 export function compararLinhas(rows, wis = []) {
@@ -214,24 +223,29 @@ export function compararLinhas(rows, wis = []) {
   for (const r of rows) {
     const wi = r[1] || '(sem wi)';
     if (wis.length && !wis.includes(wi)) continue;
-    const a = porWi.get(wi) || { opus: 0, sonnet: 0, haiku: 0, gemini: 0, outro: 0, saida: 0, reviews: new Set(), fixes: new Set(), execGemini: 0, execClaude: 0 };
+    const a = porWi.get(wi) || { opus: 0, sonnet: 0, haiku: 0, gemini: 0, grok: 0, outro: 0, saida: 0, reviews: new Set(), preReviews: new Set(), fixes: new Set(), fixesExternos: new Set(), impl: new Set() };
     const f = familia(r[6]);
     a[f] += Number(r[12]) || 0;
     a.saida += Number(r[11]) || 0;
     const agente = r[4] || '';
-    if (agente.includes('code-reviewer')) a.reviews.add(r[5] || r[2]);
-    if (agente.includes('fix-task')) a.fixes.add(r[5] || r[2]);
-    if (agente.includes('execute-task')) { if (f === 'gemini') a.execGemini += 1; else a.execClaude += 1; }
+    const id = r[5] || r[2];
+    if (agente.includes('code-reviewer')) a.reviews.add(id);
+    if (agente.includes('pre-review')) a.preReviews.add(id);
+    if (agente.includes('fix-task')) { a.fixes.add(id); if (!FAMILIAS_CLAUDE.has(f)) a.fixesExternos.add(id); }
+    if (agente.includes('execute-task')) a.impl.add(f);
     porWi.set(wi, a);
   }
   return [...porWi].map(([wi, a]) => ({
     wi,
-    opus: a.opus, sonnet: a.sonnet, haiku: a.haiku, gemini: a.gemini, outro: a.outro,
+    opus: a.opus, sonnet: a.sonnet, haiku: a.haiku, gemini: a.gemini, grok: a.grok, outro: a.outro,
     claude: a.opus + a.sonnet + a.haiku,
+    externo: a.gemini + a.grok,
     saida: a.saida,
     reviews: a.reviews.size,
+    preReviews: a.preReviews.size,
     fixes: a.fixes.size,
-    implementacao: a.execGemini && !a.execClaude ? 'gemini' : a.execClaude && !a.execGemini ? 'claude' : a.execGemini ? 'misto' : '—',
+    fixesExternos: a.fixesExternos.size,
+    implementacao: quemImplementou(a.impl),
   }));
 }
 
@@ -241,13 +255,14 @@ function comparar() {
   const tabela = compararLinhas(readCsvRows(), wis);
   if (!tabela.length) { console.log('Nenhum token registrado para essas WIs.'); return; }
   const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
-  const cols = ['wi', 'impl', 'opus', 'sonnet', 'gemini', 'claude total', 'reviews', 'fixes'];
-  console.log('Contexto enviado por família de modelo (preparo + execução), invocações de review e de fix:\n');
+  const cols = ['wi', 'impl', 'opus', 'sonnet', 'grok', 'gemini', 'claude total', 'reviews', 'pré-rev', 'fixes'];
+  console.log('Contexto enviado por família de modelo (preparo + execução), invocações de review, pré-review e fix:\n');
   console.log(cols.map((c) => c.padStart(12)).join(''));
   for (const t of tabela) {
-    console.log([t.wi, t.implementacao, k(t.opus), k(t.sonnet), k(t.gemini), k(t.claude), String(t.reviews), String(t.fixes)].map((c) => String(c).padStart(12)).join(''));
+    const fixes = t.fixesExternos ? `${t.fixes} (${t.fixesExternos} ext)` : String(t.fixes);
+    console.log([t.wi, t.implementacao, k(t.opus), k(t.sonnet), k(t.grok), k(t.gemini), k(t.claude), String(t.reviews), String(t.preReviews), fixes].map((c) => String(c).padStart(12)).join(''));
   }
-  console.log('\nCompare WIs de tamanho parecido. Economia real = "claude total" e "opus" caem sem "reviews" subir.');
+  console.log('\nCompare WIs de tamanho parecido. Economia real = "claude total" e "opus" caem sem "reviews" subir.\n"grok" e "gemini" ficam fora do "claude total": o Grok é da empresa (sem cota), o Gemini tem cota de 5h.');
   console.log(`CSV: ${CSV}`);
 }
 

@@ -1,5 +1,5 @@
 {
-  "description": "Travas e medição do harness: master e remoto (trava-remoto), leitura inteira de captura de tela bloqueada (guarda-leitura), tokens por subagente e por sessão durante o pipeline (tokens).",
+  "description": "Travas e medição do harness: master e remoto (trava-remoto), leitura inteira de captura de tela bloqueada (guarda-leitura), tokens por subagente e por sessão durante o pipeline (tokens) e atividade dos subagentes para o painel do Orca (atividade).",
   "hooks": {
     "PreToolUse": [
       {
@@ -27,6 +27,20 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Task|Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/atividade.mjs",
+              "hook"
+            ],
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SubagentStop": [
@@ -40,6 +54,15 @@
               "hook"
             ],
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/atividade.mjs",
+              "hook"
+            ],
+            "timeout": 10
           }
         ]
       }

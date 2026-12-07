@@ -30,7 +30,8 @@ harness:pipeline-agent`)".
 
 Profundidade de agentes: você (thread principal) → `harness:graduation-agent` (1) →
 `harness:code-reviewer-agent`/`harness:fix-task-agent`/`harness:visual-check-agent` (2).
-Fica dentro do limite padrão.
+Fica dentro do limite padrão. As sessões do `grok`/`agy` não são subagentes: são
+processos (Bash) disparados por você ou pela graduação.
 
 ## Modos de entrada
 
@@ -134,7 +135,13 @@ os subagentes, e o rastro deles morre com eles.
 
 ### 1. Conferir a entrega do preparo
 
-Abra a fase `pipeline`. Leia **só** `estado.md`, `preflight.md`, `ondas.md`
+Abra a fase `pipeline`. Abra também o painel de atividade no Orca (uma vez por
+worktree; sem o Orca, não faz nada e diz como acompanhar num terminal):
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/atividade.mjs" abrir-painel`. Ele mostra,
+ao vivo, cada subagente do Claude chamado (hook do plugin) e cada sessão do
+`grok`/`agy` — início, arquivos que ela está mudando, fim, pulo de reserva.
+
+Leia **só** `estado.md`, `preflight.md`, `ondas.md`
 e o plano. Não abra a WI, ADRs, rules, `plan-for-cursor` nem o mockup — o
 plano é o contrato.
 
@@ -192,39 +199,52 @@ dentro da onda e registre o desvio no relatório — segurança antes de
 velocidade.
 
 **Backend da implementação.** Antes da primeira onda, rode
-`node "${CLAUDE_PLUGIN_ROOT}/scripts/modelos.mjs" execute-task`:
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/modelos.mjs" execute-task --cadeia`. A
+lista vem do `harness.config.json` em ordem de reserva (hoje
+`grok > agy > claude`):
 
-- `claude` → um `harness:execute-task-agent` por fatia (Agent), como abaixo.
-- `agy <modelo>` → uma chamada **Bash em segundo plano por fatia**
+- Começa em `claude` → um `harness:execute-task-agent` por fatia (Agent), como abaixo.
+- Começa em `grok` ou `agy` → uma chamada **Bash em segundo plano por fatia**
   (`run_in_background`), no mesmo bloco (paralelo), em vez de Agent:
-  `node "${CLAUDE_PLUGIN_ROOT}/scripts/rodar-gemini.mjs" --agente execute-task --modelo <modelo> --workdir <WorkDir> --prompt-arquivo <WorkDir>/pedido-<fatia>.md`
-  (rode da raiz do worktree da WI). O `pedido-<fatia>.md` leva exatamente o que
-  a lista abaixo manda dar ao agente — grave-o antes. A saída continua em
+  `node "${CLAUDE_PLUGIN_ROOT}/scripts/rodar-agente.mjs" --agente execute-task --workdir <WorkDir> --prompt-arquivo <WorkDir>/pedido-<fatia>.md`
+  (rode da raiz do worktree da WI; **sem** `--backend` nem `--modelo`: o
+  runner percorre a lista sozinho). O `pedido-<fatia>.md` leva exatamente o
+  que a lista abaixo manda dar ao agente — grave-o antes. A saída continua em
   `<WorkDir>/impl-<fatia>.md`. Espere todas as chamadas da onda terminarem
   (não use Bash em primeiro plano: o teto de 10 minutos corta a fatia).
+  O runner pula para o backend seguinte da lista **só** quando o atual não
+  pôde trabalhar e a árvore e o `HEAD` continuam como antes: CLI ausente ou
+  incompatível, falha ao iniciar (o pedido não chegou ao modelo) ou cota
+  esgotada (o `agy` esgota a de 5h). O stderr diz `pulando <backend>: <motivo>`
+  — registre no relatório.
   Código de saída:
   - `0` ok — siga para a conferência do passo 4.
   - `2` pré-condição: master, `platform/**` ativa ou **travas do git ausentes**
     (o stderr traz o comando `travas-git.mjs instalar`; ofereça ao dev rodar).
-  - `3` **violação pós-execução** (commit, `.claude/settings.json` tocado) — pare e
-    leve ao dev, não reexecute.
-  - `4` **permissão negada em silêncio** na sessão do agy (o stderr fica em
-    `<WorkDir>/negacoes-<fatia>.txt`): a fatia não é confiável. Não reexecute no
-    `agy`; leve ao dev com a recomendação de refazer a fatia no Claude
-    (`execute-task-agent`).
-  - `5` `agy` incompatível (versão ou flag ausente): avise o dev, peça
-    `node "${CLAUDE_PLUGIN_ROOT}/scripts/rodar-gemini.mjs" --smoke` e, para esta
-    sessão, use o `execute-task-agent` do Claude.
-  - outro = falha do agente (reporte; os demais da onda terminam).
+  - `3` **violação pós-execução** (commit, `.claude/settings.json` tocado,
+    hooks alterados) — pare e leve ao dev, não reexecute.
+  - `4` **permissão negada na sessão** (o headless nega e segue; o stderr e as
+    linhas `NEGADO:` ficam em `<WorkDir>/negacoes-<fatia>.txt`): a fatia não é
+    confiável. Não reexecute no mesmo backend; leve ao dev com a recomendação
+    de refazer a fatia no Claude (`execute-task-agent`).
+  - `5` CLI ausente ou incompatível e não havia reserva: avise o dev, peça
+    `node "${CLAUDE_PLUGIN_ROOT}/scripts/rodar-agente.mjs" --smoke --backend <grok|agy>`
+    e, para esta sessão, use o `execute-task-agent` do Claude.
+  - `6` **nenhum backend externo pôde trabalhar e a reserva seguinte é o
+    Claude** (stdout `reserva: claude`): rode aquela fatia no
+    `execute-task-agent` e registre o motivo do stderr. Não é falha.
+  - outro = falha do agente depois de começar (inclui cota esgotada no meio,
+    com a árvore já mexida: o runner não pula para não misturar trabalho);
+    reporte — os demais da onda terminam.
 
-  Para retomar uma fatia interrompida, use `--resume <conversation_id>` (vira
-  `--conversation` no `agy`; o id está no stderr, `conv=`, e em
+  Para retomar uma fatia interrompida, use `--backend <grok|agy> --resume <id>`
+  (o id está no stderr, `sessao=`, e em `<WorkDir>/grok-sessoes.txt` ou
   `<WorkDir>/agy-conversas.txt`). Os tokens entram no mesmo CSV, com o modelo
-  do Gemini. Se o `agy` não estiver instalado, avise o dev e ofereça
-  `HARNESS_BACKEND_EXECUTE_TASK=claude` para a sessão.
+  de cada backend. Troca rápida para a sessão:
+  `HARNESS_BACKEND_EXECUTE_TASK=agy,claude` (ou `claude`).
 
 Para cada onda, invoque **um agente de implementação por fatia** da onda
-(`execute-task-agent` ou `rodar-gemini.mjs`, conforme o backend), todos em
+(`execute-task-agent` ou `rodar-agente.mjs`, conforme a lista), todos em
 paralelo (múltiplas chamadas no mesmo bloco).
 
 Cada agente recebe:
@@ -250,7 +270,7 @@ paralelismo.
 
 ### 4. Reconciliar após cada onda
 
-**Fatias que rodaram no `agy`: conferência determinística primeiro.** Para cada
+**Fatias que rodaram fora do Claude (`grok`/`agy`): conferência determinística primeiro.** Para cada
 uma, rode
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/conferir-fatia.mjs" --workdir <WorkDir> --fatia <fatia> --head <HEAD do preparo>`.
 Saída `1` (impl ausente, negação silenciosa, commit, nenhum comando de teste
@@ -304,10 +324,11 @@ O graduation-agent para e devolve uma linha em dois casos: **escalação**
 (começa com `Escalado:`, 5.1) e **pedido de permissão** (começa com
 `Aguardando permissão:`, 5.2). Qualquer outro retorno é o resultado final.
 
-A graduação roda **sempre no Claude**, como subagente: ela faz push e PR
-com a permissão do dev, e para isso precisa do `SendMessage` e do hook
-`trava-remoto`, que o `agy` não tem. O Gemini entra só nas fatias (passo 3)
-e, quando ligado no `harness.config.json`, nos fixes que a graduação dispara.
+A graduação roda **sempre no Claude Sonnet**, como subagente: ela faz push
+e PR com a permissão do dev, e para isso precisa do `SendMessage` e do hook
+`trava-remoto`, que os CLIs externos não têm. O Grok entra nas fatias (passo
+3), no pré-review antes da rodada 1 do Opus e nos fixes que a graduação
+dispara; o `agy` fica de reserva (lista do `harness.config.json`).
 
 #### 5.1 Escalações — você é a ponte com o dev
 
@@ -401,6 +422,9 @@ Quando o graduation-agent terminar, reporte ao dev:
 - **Pasta de trabalho:** o `WorkDir`
 - **Ondas de execução:** quantas ondas, quais fatias em cada uma,
   quais rodaram em paralelo, e desvios do `ondas.md` (se houve)
+- **Backends:** em que backend cada fatia, fix e pré-review rodou
+  (`grok`, `agy` ou Claude) e cada pulo de reserva com o motivo (cota,
+  CLI ausente, falha ao iniciar)
 - **Resultado:** PR aberto com a esteira verde, PR aberto com pendência
   (vermelha, manual, escalada), pronto para PR sem push, ou parado — com o
   motivo

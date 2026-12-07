@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Travas no próprio git, que valem para qualquer ferramenta (Claude, Antigravity, você no terminal):
+// Travas no próprio git, que valem para qualquer ferramenta (Claude, Grok, Antigravity, você no terminal):
 //   - pre-commit / pre-merge-commit: bloqueia commit e merge com a master/main em checkout.
-//   - pre-push: bloqueia push para master/main e qualquer push feito de dentro do agy
-//     (rodar-gemini.mjs põe HARNESS_AGY=1 no ambiente da sessão).
+//   - pre-push: bloqueia push para master/main e qualquer push feito de dentro de um agente externo
+//     (o rodar-agente.mjs põe HARNESS_AGY=1 no ambiente da sessão do grok e do agy).
 //
 //   node travas-git.mjs instalar [--cwd <repo>]   instala (uma vez por repositório: os worktrees dividem os hooks)
 //   node travas-git.mjs conferir [--cwd <repo>]   sai 0 se instaladas, 1 se não
@@ -33,7 +33,7 @@ exit 0
 const TRAVA_PUSH = `#!/bin/sh
 ${MARCA}
 if [ -n "$HARNESS_AGY" ]; then
-  echo "Trava do harness: push bloqueado dentro do Antigravity (agy). O push é do pipeline-agent, com a sua confirmação." >&2
+  echo "Trava do harness: push bloqueado dentro de um agente externo (grok/agy). O push é do pipeline-agent, com a sua confirmação." >&2
   exit 1
 fi
 input=$(cat)
