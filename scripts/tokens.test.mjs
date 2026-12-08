@@ -65,3 +65,32 @@ describe('tokens comparar', () => {
     assert.equal(compararLinhas(rows, ['2']).length, 1);
   });
 });
+
+describe('tokens comparar com o grok', () => {
+  it('separa a família grok', () => {
+    assert.equal(familia('grok-4.6'), 'grok');
+    assert.equal(familia('grok:modelo-da-empresa'), 'grok');
+  });
+
+  it('conta grok fora do "claude total", pré-reviews e fixes externos', () => {
+    const L = (wi, agente, id, modelo, ctx) => ['r', wi, 'q', 'f', agente, id, modelo, '1', '0', '0', '0', '10', String(ctx)];
+    const rows = [
+      L('7', 'harness:execute-task-agent', 'a', 'grok-4.6', 100),
+      L('7', 'harness:pre-review', 'p1', 'grok-4.6', 40),
+      L('7', 'harness:pre-review', 'p2', 'grok-4.6', 30),
+      L('7', 'harness:fix-task-agent', 'f1', 'grok-4.6', 20),
+      L('7', 'harness:fix-task-agent', 'f2', 'claude-sonnet-5-5', 60),
+      L('7', 'harness:code-reviewer-agent', 'b', 'claude-opus-5-5', 300),
+      L('8', 'harness:execute-task-agent', 'c', 'grok-4.6', 10),
+      L('8', 'harness:execute-task-agent', 'd', 'gemini-4-neon-high', 10),
+    ];
+    const [w7, w8] = compararLinhas(rows);
+    assert.equal(w7.grok, 190);
+    assert.equal(w7.claude, 360);
+    assert.equal(w7.preReviews, 2);
+    assert.equal(w7.fixes, 2);
+    assert.equal(w7.fixesExternos, 1);
+    assert.equal(w7.implementacao, 'grok');
+    assert.equal(w8.implementacao, 'misto');
+  });
+});

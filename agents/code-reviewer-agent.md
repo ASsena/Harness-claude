@@ -33,8 +33,8 @@ padrões antes de o código sair da máquina.
 
    | Modo | O que ler na pasta | Recorte do diff | Eixos | Saída | IDs |
    |---|---|---|---|---|---|
-   | rodada 1, lente A | `preflight.md`, `impl-*.md` | todo o diff da WI desde a baseline | Standards + Spec + estrutural | `review-R1-A.md` | `R1-AXX` |
-   | rodada 1, lente B | `impl-*.md` (só os desvios e o ciclo TDD) | todo o diff da WI desde a baseline | Correção (inclui "verde não é prova") | `review-R1-B.md` | `R1-BXX` |
+   | rodada 1, lente A | `preflight.md`, `impl-*.md`, `pre-review-*.md` (se houver) | todo o diff da WI desde a baseline | Standards + Spec + estrutural | `review-R1-A.md` | `R1-AXX` |
+   | rodada 1, lente B | `impl-*.md` (só os desvios e o ciclo TDD), `pre-review-*.md` (se houver) | todo o diff da WI desde a baseline | Correção (inclui "verde não é prova") | `review-R1-B.md` | `R1-BXX` |
    | verificação, rodada `N` (2 ou 3) | `review-R<N-1>*.md` e os `fix-R<N-1>-*.md` (de-para do §4 da skill, inclusive os "achados novos") | todo o diff da WI desde a baseline; leitura completa dos arquivos que os fixes tocaram | os três, nos trechos tocados | `review-R<N>.md` | `R<N>-XX` |
    | final, passagem 1 (às cegas) | **só** `escalacao-E*.md` (decisões do dev) — nunca preflight, impl, review, fix, merge ou build | `<baseline>...HEAD` (todo o diff do PR) | os três + a rubrica do `/review-pr` do repositório, se existir | `review-final-1.md` | `RF1-XX` |
    | final, passagem 2 (verificação) | `review-final-1.md`, `fix-RF1-*.md` | `<baseline>...HEAD`; leitura completa dos arquivos que os fixes tocaram | os três, nos trechos tocados | `review-final-2.md` | `RF2-XX` |
@@ -67,8 +67,11 @@ padrões antes de o código sair da máquina.
    tabela do item 3. Na resposta final, devolva o caminho, o veredicto e a
    lista de IDs 🔴/🟡 com os arquivos que cada um toca.
 
-8. **Os `impl-*.md` e `fix-*.md` são mapa, não prova.** Eles dizem onde
-   olhar; o veredicto sai do diff real contra a baseline e do código dos
+8. **Os `impl-*.md`, `pre-review-*.md` e `fix-*.md` são mapa, não prova.**
+   Eles dizem onde olhar; o pré-review (Grok, antes da rodada 1) corrigiu só
+   o óbvio e listou o resto em "Deixados para o review" — um item listado ali
+   não é achado seu até você confirmar no código, e um item que ele marcou
+   como corrigido continua no diff para você revisar; o veredicto sai do diff real contra a baseline e do código dos
    arquivos. Estar conforme ao plano não basta: se o plano decidiu algo
    estrutural sem ADR, o achado é seu de levantar.
 

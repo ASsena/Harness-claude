@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Conferência determinística de uma fatia implementada fora do Claude (agy/Gemini).
+// Conferência determinística de uma fatia implementada fora do Claude (grok ou agy).
 // O orquestrador não confia só no impl-<fatia>.md que o próprio implementador escreveu.
 //
 //   node conferir-fatia.mjs --workdir tmp/pipeline/wi-<id> --fatia <nome> [--head <sha>] [--cwd <raiz>]
 //
 // Confere:
 //   - impl-<fatia>.md existe e não está vazio;
-//   - não há negacoes-<fatia>.txt (aprovação negada em silêncio no agy);
+//   - não há negacoes-<fatia>.txt (aprovação negada em silêncio no grok/agy);
 //   - HEAD igual ao --head (a fatia não commita);
 //   - o impl tem ciclo TDD com comando de teste e rótulos [visto]/[raciocinado];
 //   - arquivos alterados na árvore que nenhum impl-*.md da pasta menciona.
@@ -43,7 +43,7 @@ export function conferirFatia({ cwd, workdir, fatia, head }) {
   if (impl.trim().length < 80) problemas.push(`impl-${fatia}.md ausente ou vazio: o implementador não entregou a saída.`);
 
   const neg = path.join(dir, `negacoes-${fatia}.txt`);
-  if (fs.existsSync(neg)) problemas.push(`negacoes-${fatia}.txt existe: o agy negou ferramentas em silêncio; o resultado não é confiável.`);
+  if (fs.existsSync(neg)) problemas.push(`negacoes-${fatia}.txt existe: o agente externo teve ferramentas negadas; o resultado não é confiável.`);
 
   const git = (args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   if (head) {

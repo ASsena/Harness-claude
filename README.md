@@ -44,6 +44,7 @@ Tudo fica com o prefixo do plugin:
 | Apoio (carregadas pelas outras) | `harness:plan-for-cursor` (régua do plano), `harness:grilling` (perguntas uma por vez), `harness:domain-modeling` (vocabulário e ADR) |
 | Skills avulsas | `/harness:spec-task`, `/harness:audit-task`, `/harness:revise`, `/harness:execute-implement`… |
 | Subagentes | `harness:mockup-agent`, `harness:execute-task-agent`, `harness:graduation-agent`, `harness:code-reviewer-agent`, `harness:fix-task-agent`, `harness:visual-check-agent` |
+| Agentes externos (Grok/Antigravity) | `node scripts/rodar-agente.mjs --agente <execute-task\|fix-task\|pre-review\|mockup> …` — o pipeline e a graduação chamam sozinhos |
 
 ## Preparo × execução
 
@@ -54,65 +55,101 @@ O ciclo de uma WI roda em **duas sessões**:
 
 O preparo faz **dois commits**: insumos (spec criada ou alterada) e depois o plano. O SHA-base do manifesto é o `HEAD` entre os dois — o único commit entre ele e a execução é o do plano, só em `.cursor/plans/**`.
 
-## Modelos: Claude planeja e revisa, Antigravity implementa
+## Modelos: Claude planeja e revisa, Grok 4.6 (pelo Kilo Code) implementa e corrige
 
-`harness.config.json` diz qual backend roda cada agente; `node scripts/modelos.mjs <agente>` responde `claude` ou `agy <modelo>`.
+`harness.config.json` diz quem roda cada agente, **em ordem de reserva**; `node scripts/modelos.mjs <agente> --cadeia` mostra a lista (ex.: `kilo xai/grok-4.6 > agy gemini-4-neon-high > claude`).
 
-| Agente | Padrão hoje | Por quê |
+| Agente | Quem roda | Por quê |
 | --- | --- | --- |
-| `plan-task`, `code-reviewer` | Claude Opus | julgamento; o review por outro modelo pega o que o autor (Gemini) não pega |
-| `pipeline` | Claude Sonnet (era Opus) | só confere, dispara ondas e espera; a sessão inteira relê o contexto a cada chamada, então o modelo dela pesa muito. Para voltar ao Opus: `model: opus` no frontmatter de `agents/pipeline-agent.md` |
-| `graduation`, `mockup`, `visual-check` | Claude Sonnet | orquestração com `SendMessage`, hook `trava-remoto`, artefato e Playwright MCP |
-| `execute-task` | **Antigravity** `gemini-4-neon-high` (`scripts/rodar-gemini.mjs`) | volume de código, com travas de branch, `platform/**`, commit e push |
-| `fix-task` | Claude Sonnet (tem runner `agy`, desligado) | entra no `agy` depois da medição (abaixo) |
+| `plan-task`, `code-reviewer` | Claude **Opus** | julgamento; o review por outro modelo pega o que o autor (Grok) não pega |
+| `pipeline` | Claude **Sonnet** | só confere, dispara ondas e espera; a sessão inteira relê o contexto a cada chamada, então o modelo dela pesa muito. Para voltar ao Opus: `model: opus` no frontmatter de `agents/pipeline-agent.md` |
+| `graduation`, `mockup`, `visual-check` | Claude **Sonnet** | a graduação faz push e PR com a permissão do dev (`SendMessage` + hook `trava-remoto`); mockup publica artefato; visual-check usa o Playwright MCP |
+| `execute-task`, `fix-task` | **Grok 4.6 pelo Kilo Code** (`kilo`) → reserva `agy` → reserva Claude Sonnet | volume de código; o Grok é da empresa e não tem cota |
+| `pre-review` (novo) | **Grok 4.6 pelo Kilo Code** → reserva `agy`; sem Claude (sem reserva, pula) | na graduação, antes da rodada 1 do Opus: revisa o diff e corrige só o óbvio, com limite de voltas (`pre_review.voltas_max`, hoje 2) |
 
-Os três com runner `agy` são `execute-task`, `fix-task` e `mockup`; os outros sempre rodam no Claude. A graduação fica no Claude de propósito: ela faz push e PR com a permissão do dev, o que depende do `SendMessage` e do hook `trava-remoto`. `scripts/rodar-claude.mjs` (subagente do harness como `claude -p`, com `--allowedTools` por agente e `--timeout` que encerra a árvore do processo) fica para uso avulso.
+O Antigravity (`agy`, Gemini 4 Neon) fica **só de reserva**: a cota de 5h acaba rápido. O backend `grok` (Grok Build CLI, `grok -p`) também existe, mas não está em nenhuma lista: só vale se a empresa liberar o Grok direto por ele. Os agentes externos rodam por `scripts/rodar-agente.mjs`; os outros sempre no Claude. `scripts/rodar-gemini.mjs` continua existindo como atalho para o backend `agy` sem reserva (mesmas opções e saídas de antes). `scripts/rodar-claude.mjs` (subagente do harness como `claude -p`) fica para uso avulso.
 
-Troca rápida sem editar o arquivo: `HARNESS_BACKEND_<AGENTE>=claude|agy` (ex.: `HARNESS_BACKEND_EXECUTE_TASK=claude`), `HARNESS_GEMINI_MODEL=<id>`, `HARNESS_AGY_MODE=<modo>` (o `--mode` do `agy`, padrão `accept-edits`).
+Troca rápida sem editar o arquivo: `HARNESS_BACKEND_<AGENTE>=kilo,agy,claude` (ou um só, ex.: `HARNESS_BACKEND_EXECUTE_TASK=claude`), `HARNESS_KILO_MODEL=<provider/model>`, `HARNESS_GROK_MODEL=<id>`, `HARNESS_GEMINI_MODEL=<id>`, `HARNESS_GROK_MODE=<modo>` (o `--permission-mode` do grok, padrão `bypassPermissions`), `HARNESS_AGY_MODE=<modo>` (o `--mode` do agy, padrão `accept-edits`), `HARNESS_PRE_REVIEW_VOLTAS=<n>`.
 
-### Antes de usar o `agy`
+### Reserva automática
+
+Sem `--backend`, o `rodar-agente.mjs` tenta o primeiro backend externo da lista e pula para o seguinte **só** quando o atual não pôde trabalhar **e** a árvore e o `HEAD` continuam como antes:
+
+- CLI ausente ou incompatível (versão ou flag fora do `--help`);
+- falha ao iniciar (o pedido não chegou ao modelo: login, modelo desconhecido);
+- cota esgotada (texto de cota/429/`RESOURCE_EXHAUSTED` no erro ou no stderr — nenhum dos dois CLIs documenta o formato; o smoke mostra o que aparece).
+
+Cota que acaba no meio, com a árvore já mexida, **não** pula (o trabalho seria misturado): sai como falha. Violação, negação e falha depois de começar também não pulam. Se a próxima da lista é `claude`, o runner sai `6` e imprime `reserva: claude`; quem chamou usa o subagente. Cada pulo aparece no stderr (`pulando <backend>: <motivo>`) e no painel.
+
+### Antes de usar os agentes externos (`kilo`, `agy`)
 
 1. **Travas do git** (uma vez por repositório; os worktrees dividem os hooks):
-   `node "<plugin>/scripts/travas-git.mjs" instalar`. Instala `pre-commit`/`pre-merge-commit` (bloqueiam commit e merge com a master em checkout) e `pre-push` (bloqueia push para a master e **qualquer** push feito de dentro do `agy`). Valem para qualquer ferramenta, inclusive você. Sem elas o `rodar-gemini` se recusa a rodar (saída 2). Hook que já existia é preservado e chamado depois.
+   `node "<plugin>/scripts/travas-git.mjs" instalar`. Instala `pre-commit`/`pre-merge-commit` (bloqueiam commit e merge com a master em checkout) e `pre-push` (bloqueia push para a master e **qualquer** push feito de dentro de um agente externo). Valem para qualquer ferramenta, inclusive você. Sem elas o `rodar-agente` se recusa a rodar (saída 2). Hook que já existia é preservado e chamado depois.
 
-   São locais (`.git/hooks` não é versionado) e `--no-verify` pula hooks. Por isso, dentro da sessão do `agy`, há mais duas camadas:
-   - **shim do git:** o `rodar-gemini` põe um `git`/`git.cmd` na frente do PATH da sessão que passa por `scripts/git-guarda.mjs` antes do git real. Ele recusa `--no-verify` (em qualquer posição), `commit -n` e trocar `core.hooksPath`;
-   - **conferência dos hooks:** se um hook for apagado ou alterado durante a sessão, é violação (saída 3).
+   São locais (`.git/hooks` não é versionado) e `--no-verify` pula hooks. Por isso, dentro da sessão externa, há mais camadas:
+   - **regras de negação** por agente (git que muda histórico ou remoto, `az`, `gh`, `.claude/settings.json`, `run-gate.ps1`; `platform/` e `libs/` no mockup), traduzidas para cada CLI: `KILO_CONFIG_CONTENT` com `"permission": { "bash": { "git commit": "deny", … } }` no kilo, `--deny 'Bash(git commit)'`… no grok, `--settings` com `command(git commit)`… no agy;
+   - **shim do git:** um `git`/`git.cmd` na frente do PATH da sessão que passa por `scripts/git-guarda.mjs` antes do git real. Ele recusa `--no-verify` (em qualquer posição), `commit -n` e trocar `core.hooksPath`;
+   - **conferência depois:** `HEAD`, `.claude/settings.json` e hooks iguais aos de antes (saída 3).
 
    Quem chama o git pelo caminho absoluto escapa do shim; aí sobram as regras de negação e a conferência do HEAD. A proteção da master no remoto é a política de branch do Azure DevOps.
-2. **Smoke test**: `node "<plugin>/scripts/rodar-gemini.mjs" --smoke`. Num repositório temporário, confere versão mínima (`1.1.8`), que todas as flags usadas aparecem no `agy --help`, saída JSON pelo pipe, uso de tokens no envelope, que o Gemini **consegue** editar arquivo e rodar comando, e que **não consegue** commitar, nem com `--no-verify`. Qualquer falha: saída 5 e os agentes ficam no Claude.
+2. **Smoke test**, na sua máquina: `node "<plugin>/scripts/rodar-agente.mjs" --smoke --backend kilo` (e `--backend agy`; sem `--backend`, os que estão nas listas). Num repositório temporário confere versão, que todas as flags usadas aparecem no `--help`, que o modelo configurado aparece em `<cli> models` (sem modelo no kilo, lista os ids com "grok"), saída JSON pelo pipe, uso de tokens no JSON (e, no grok, qual leitura do `usage` bate com o `total_tokens`), que o agente **consegue** editar arquivo e rodar comando, e que **não consegue** commitar, nem com `--no-verify`. Qualquer falha: saída 5 — tire o backend das listas até passar.
 
-### Códigos de saída do `rodar-gemini`
+### Kilo Code CLI: o que o runner usa
 
-`0` ok · `2` pré-condição (master, `platform/**` ativa, travas do git ausentes) · `3` violação de trava depois da execução (commit, `.claude/settings.json`) · `4` permissão negada em silêncio (o modo headless do `agy` nega o que precisaria de aprovação, sai `0` e só avisa no stderr; o stderr vai para `<WorkDir>/negacoes-<pedido>.txt`) · `5` `agy` incompatível (versão ou flag) · outro = falha do `agy`.
+Conferido na documentação oficial (kilo.ai: CLI, CLI Command Reference, Agent Permissions; referência de config no repositório `Kilo-Org/kilocode`), **não** numa instalação — o smoke confirma. Requer o Kilo CLI 1.0+ (`npm install -g @kilocode/cli`):
 
-Retomar uma sessão: `--resume <id>` (vira `--conversation <id>`, a flag documentada do `agy`). Os ids ficam em `<WorkDir>/agy-conversas.txt`.
+`kilo run --auto --format json --dir <worktree> [--model <provider/model>] [--session <id>] "<leia o briefing>"`
 
-### Conferência de cada fatia do `agy`
+- `--auto` aprova o que não estiver negado (sem ele, o run não interativo rejeita as permissões e sai 1). As negações vão em `KILO_CONFIG_CONTENT`, que tem precedência sobre a config global e a do projeto; o runner só põe regras `deny`, então a ordem entre regras (a última que casa vence) não as enfraquece. Uma negação sua em `~/.config/kilo/kilo.jsonc` também vale na sessão.
+- **Modelo:** `"modelos": { "kilo": "" }` = o modelo padrão da sua config do Kilo. A documentação não traz o id do Grok 4.6; o smoke lista os ids com "grok" de `kilo models` — ponha o certo em `harness.config.json` (ou `HARNESS_KILO_MODEL`) para os tokens caírem na família `grok`.
+- **Saída:** eventos NDJSON (formato do OpenCode, do qual o Kilo é fork): `text`, `tool_use`, `step_finish` (tokens `input`, `output`, `reasoning`, `cache.read`, `cache.write`), `error`, todos com `sessionID`. O runner soma os passos (raciocínio entra como saída). Saídas do CLI: `0` ok, `1` erro, `124` tempo esgotado.
+- **Negação:** a ferramenta negada por regra volta como `tool_use` com erro — o runner acha isso na saída (saída 4), além das linhas `NEGADO:` que o briefing pede. Cada ferramenta usada também vai para o painel do Orca, ao vivo.
+- **Windows:** o `npm i -g` deixa só `kilo.cmd` no PATH, que o Node não executa sem shell; o runner acha a entrada Node do pacote (`%APPDATA%\npm\node_modules\@kilocode\cli`, pelo `bin` do `package.json`) e roda com o `node`. Binário em outro lugar: `HARNESS_KILO_BIN=<...>`.
 
-O `pipeline-agent` não confia só no `impl-<fatia>.md` que o Gemini escreveu: roda `scripts/conferir-fatia.mjs` (impl presente, sem negação silenciosa, HEAD intacto, comando de teste citado, arquivo alterado sem dono) e **roda de novo, ele mesmo, os testes dirigidos** que o impl cita.
+O backend `grok` (Grok Build CLI) segue disponível com `--backend grok` ou numa lista: `grok --no-auto-update --cwd … --permission-mode bypassPermissions --deny <regra>… --output-format json -p …` (docs.x.ai).
 
-### Medir antes de mover mais coisa para o Gemini
+### Códigos de saída do `rodar-agente` (e do `rodar-gemini`)
+
+`0` ok · `2` pré-condição (master, `platform/**` ativa, travas do git ausentes) · `3` violação de trava depois da execução (commit, `.claude/settings.json`, hooks) · `4` permissão negada na sessão (aviso no stderr, ferramenta negada na saída do kilo ou linha `NEGADO:`; tudo vai para `<WorkDir>/negacoes-<pedido>.txt`) · `5` CLI ausente ou incompatível (versão ou flag) sem reserva · `6` nenhum backend externo pôde trabalhar e a reserva seguinte é o Claude (stdout `reserva: claude`) · outro = falha do backend.
+
+Retomar uma sessão: `--backend <kilo|grok|agy> --resume <id>` (vira `--session` no kilo e `--conversation` no agy). Os ids ficam em `<WorkDir>/kilo-sessoes.txt`, `grok-sessoes.txt` e `agy-conversas.txt`.
+
+### Conferência de cada fatia externa
+
+O `pipeline-agent` não confia só no `impl-<fatia>.md` que o Grok (ou o Gemini) escreveu: roda `scripts/conferir-fatia.mjs` (impl presente, sem negação, HEAD intacto, comando de teste citado, arquivo alterado sem dono) e **roda de novo, ele mesmo, os testes dirigidos** que o impl cita.
+
+### Medir
 
 ```
 node scripts/tokens.mjs comparar                 # todas as WIs
 node scripts/tokens.mjs comparar --wi 3778 --wi 3801
 ```
 
-Mostra, por WI, o contexto enviado ao Opus, ao Sonnet e ao Gemini, se a implementação foi `gemini` ou `claude`, e quantas vezes o reviewer e o fix rodaram. Compare 2–3 WIs com `execute-task` no `agy` contra WIs parecidas anteriores. Economia real = `opus` e `claude total` caem **sem** `reviews` subir — código que gera mais rodadas de review no Opus come a economia. Só então ligue `fix-task: agy`.
+Mostra, por WI, o contexto enviado ao Opus, ao Sonnet, ao Grok e ao Gemini (famílias separadas), quem implementou (`grok`, `gemini`, `claude` ou `misto`), quantas vezes o reviewer, o pré-review e o fix rodaram (e quantos fixes foram externos). Economia real = `opus` e `claude total` caem **sem** `reviews` subir — código que gera mais rodadas de review no Opus come a economia. O pré-review existe para baixar `reviews`.
 
-Testes: `node --test scripts/*.test.mjs hooks/*.test.mjs`.
+Testes: `node --test scripts/*.test.mjs hooks/*.test.mjs` (os do runner usam um CLI falso em `scripts/testes/cli-falso.mjs`; nada sai da máquina).
 
 ## Fluxo no Orca
 
 Uma WI = um worktree = uma branch, e as duas sessões rodam nesse mesmo worktree:
 
-0. Uma vez por repositório: `node "<plugin>/scripts/travas-git.mjs" instalar` e `node "<plugin>/scripts/rodar-gemini.mjs" --smoke`.
+0. Uma vez por repositório: `node "<plugin>/scripts/travas-git.mjs" instalar` e `node "<plugin>/scripts/rodar-agente.mjs" --smoke`.
 1. No Orca, crie o worktree da WI (branch da WI, nunca `master`).
 2. Terminal 1, preparo: `claude --agent harness:plan-task-agent "<WI>"`.
-3. Terminal novo no **mesmo worktree**, execução: `claude --agent harness:pipeline-agent "executar wi-<id>"`. As fatias vão para o `agy` por baixo, em paralelo, são conferidas por script e retestadas; review, fix e graduação ficam no Claude.
+3. Terminal novo no **mesmo worktree**, execução: `claude --agent harness:pipeline-agent "executar wi-<id>"`. O pipeline abre o painel de atividade num terminal do Orca. As fatias vão para o Grok 4.6 (Kilo Code) por baixo, em paralelo (reserva `agy`, depois Claude), são conferidas por script e retestadas; na graduação, pré-review e fixes no Grok, review no Opus, push e PR no Sonnet.
 4. Outras WIs: outro worktree, outra dupla de terminais. Os worktrees não se enxergam, então rodam em paralelo.
 5. A cada 2–3 WIs: `node scripts/tokens.mjs comparar`.
+
+### Subagentes visíveis no Orca
+
+Os subagentes do Claude rodam dentro da sessão e as sessões do `kilo`/`agy` são processos em segundo plano: nenhum dos dois vira terminal no Orca. Para acompanhar, cada worktree tem um **log de atividade** (fora do repositório, em `%USERPROFILE%\.claude\brixbroker\atividade\`), e o `pipeline-agent` abre um painel que o segue num terminal do Orca:
+
+```
+node "<plugin>/scripts/atividade.mjs" abrir-painel     # orca terminal create --worktree path:<worktree> --command "... painel"
+node "<plugin>/scripts/atividade.mjs" painel           # o mesmo painel em qualquer terminal
+```
+
+Aparecem: cada subagente do Claude chamado e terminado (hook `PreToolUse` em `Task|Agent` e `SubagentStop`, só com run do pipeline ativo); cada sessão do `kilo`/`agy` — início, cada ferramenta que o kilo usa (comando, arquivo editado), a cada 30 s os arquivos que a sessão está mudando, fim com o tempo, pulo de reserva e motivo. O painel abre uma vez por worktree (a cada 12 h, no máximo); sem o Orca no PATH ou com `HARNESS_ORCA=0`, nada acontece. Rodar as sessões externas como *workers* do Orca (`orca orchestration worker-start`) as tiraria do runner — sem shim do git, regras de negação, conferência depois, reserva e tokens —, por isso o painel.
 
 Por worktree, não por repositório:
 - `tmp/pipeline/wi-<id>/` e `tmp/mockup/` ficam fora do Git, então preparo e execução precisam estar no mesmo worktree.
@@ -194,7 +231,7 @@ Resumo de um run: `powershell -File scripts/log-fase.ps1 -Acao resumo -WorkDir t
 
 ## Tokens
 
-Durante um run do pipeline, hooks somam os tokens de cada subagente (`SubagentStop`) e da thread principal (`SessionEnd`, inclusive no `/clear`), e o `rodar-gemini` registra cada sessão do `agy` (`tokens.mjs registrar`; `thinking_tokens` entram como saída), em
+Durante um run do pipeline, hooks somam os tokens de cada subagente (`SubagentStop`) e da thread principal (`SessionEnd`, inclusive no `/clear`), e o `rodar-agente` registra cada sessão do `kilo`, do `grok` e do `agy` (`tokens.mjs registrar`; raciocínio/`thinking_tokens` entram como saída; modelo com "grok" no id cai na família `grok`), em
 `%USERPROFILE%\.claude\brixbroker\pipeline-tokens.csv`:
 `run_id;wi;quando;fase;agente;agent_id;modelo;chamadas;input;cache_escrita;cache_leitura;output;contexto_total`.
 Resumo: `node scripts/tokens.mjs resumo --workdir tmp/pipeline/wi-<id>`. Fora do pipeline, os hooks não registram nada.

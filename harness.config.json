@@ -1,13 +1,63 @@
 {
-  "$comment": "Roteamento de modelos por agente. backend: 'claude' (subagente do Claude Code, usa o model do frontmatter) ou 'agy' (Antigravity CLI via scripts/rodar-gemini.mjs). Sobrescreva por env: HARNESS_BACKEND_<AGENTE> = claude | agy (ex.: HARNESS_BACKEND_EXECUTE_TASK=claude) e HARNESS_GEMINI_MODEL. Fase atual: só execute-task no agy, medindo com `node scripts/tokens.mjs comparar`. fix-task vai para o agy quando as WIs medidas mostrarem economia sem mais rodadas de review; graduation é sempre Claude (faz push e PR com permissão; o modelos.mjs ignora agy para ela).",
+  "$comment": "Quem roda cada agente, em ordem de reserva. backends: 'claude' (subagente do Claude Code, model do frontmatter), 'kilo' (Kilo Code CLI, por onde chega o Grok 4.6), 'grok' (Grok Build CLI, sem uso hoje) e 'agy' (Antigravity CLI), os externos via scripts/rodar-agente.mjs, que pula para o seguinte da lista quando o backend não pôde trabalhar (CLI ausente ou incompatível, falha ao iniciar, cota esgotada) e a árvore está intacta; se o seguinte é 'claude', sai 6 e o orquestrador usa o subagente. pre-review não tem subagente no Claude: lista vazia = pula. graduation é sempre Claude (push e PR com permissão). Env: HARNESS_BACKEND_<AGENTE>=kilo,agy,claude (ou um só), HARNESS_KILO_MODEL, HARNESS_GROK_MODEL, HARNESS_GEMINI_MODEL. Medição: node scripts/tokens.mjs comparar. modelos.kilo vazio = o modelo padrão da config do Kilo; ponha o id do Grok 4.6 (formato provider/model, veja `kilo models` ou o --smoke).",
+  "modelos": {
+    "kilo": "xai/grok-4.6",
+    "grok": "grok-4.6",
+    "agy": "gemini-4-neon-high"
+  },
+  "pre_review": {
+    "voltas_max": 2
+  },
   "agentes": {
-    "execute-task": { "backend": "agy", "modelo": "gemini-4-neon-high" },
-    "fix-task": { "backend": "claude", "modelo": "gemini-4-neon-high" },
-    "mockup": { "backend": "claude" },
-    "code-reviewer": { "backend": "claude" },
-    "visual-check": { "backend": "claude" },
-    "plan-task": { "backend": "claude" },
-    "pipeline": { "backend": "claude" },
-    "graduation": { "backend": "claude" }
+    "execute-task": {
+      "backends": [
+        "kilo",
+        "agy",
+        "claude"
+      ]
+    },
+    "fix-task": {
+      "backends": [
+        "kilo",
+        "agy",
+        "claude"
+      ]
+    },
+    "pre-review": {
+      "backends": [
+        "kilo",
+        "agy"
+      ]
+    },
+    "mockup": {
+      "backends": [
+        "claude"
+      ]
+    },
+    "code-reviewer": {
+      "backends": [
+        "claude"
+      ]
+    },
+    "visual-check": {
+      "backends": [
+        "claude"
+      ]
+    },
+    "plan-task": {
+      "backends": [
+        "claude"
+      ]
+    },
+    "pipeline": {
+      "backends": [
+        "claude"
+      ]
+    },
+    "graduation": {
+      "backends": [
+        "claude"
+      ]
+    }
   }
 }

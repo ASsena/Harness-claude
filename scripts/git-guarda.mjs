@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `git` de guarda para a sessão do Antigravity (agy). O rodar-gemini.mjs põe uma pasta com um shim
+// `git` de guarda para a sessão dos agentes externos (grok, agy). O rodar-agente.mjs põe uma pasta com um shim
 // `git`/`git.cmd` na frente do PATH da sessão; o shim chama este script, que recusa o que pularia as
 // travas do git (scripts/travas-git.mjs) e repassa todo o resto ao git real (HARNESS_GIT_REAL).
 //
@@ -57,7 +57,7 @@ function main() {
   const args = process.argv.slice(2);
   const motivo = verificarArgsGit(args);
   if (motivo) {
-    console.error(`Trava do harness: comando recusado na sessão do agy — ${motivo}.`);
+    console.error(`Trava do harness: comando recusado na sessão do agente externo — ${motivo}.`);
     process.exit(1);
   }
   const real = process.env.HARNESS_GIT_REAL;

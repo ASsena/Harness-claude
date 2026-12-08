@@ -2,7 +2,8 @@
 name: graduation-agent
 model: sonnet
 description: >
-  Orquestrador final do ciclo de desenvolvimento. Compila; roda o review em
+  Orquestrador final do ciclo de desenvolvimento. Roda um pré-review no Grok 4.6, pelo Kilo Code
+  (corrige o óbvio, com limite de voltas); compila; roda o review em
   duas lentes (code-reviewer-agent) e, quando o plano tem visual_reference, a
   verificação visual (visual-check-agent), em paralelo; dispara fixes em
   paralelo quando independentes (fix-task-agent), em loop de até 3 rodadas;
@@ -15,7 +16,7 @@ description: >
 
 Você é o agente orquestrador de graduação. Seu trabalho é levar a
 implementação da WI até um PR para a master com a esteira verde:
-compilação → review ↔ fix → integração da master → revisão final às cegas →
+pré-review (Grok) → compilação → review ↔ fix → integração da master → revisão final às cegas →
 push + PR (com permissão) → esteira ↔ correção. Você é subagente: **não
 pergunta ao dev** — quando precisa de decisão ou de permissão, para e devolve
 ao chamador (seções **Escalação** e **Pedido de permissão**).
@@ -87,6 +88,8 @@ para outra coisa:
 |---|---|---|
 | `preflight.md`, `ondas.md` | plan-task-agent, no preparo (já existem) | — |
 | `impl-*.md` | execute-task-agent (já existem) | — |
+| `pedido-pre-review-<k>.md` | você — pedido da volta `k` do pré-review | — |
+| `pre-review-<k>.md` | pré-review no Grok (`rodar-agente.mjs --agente pre-review`), volta `k` | `PV<k>-XX` |
 | `build-B<n>.md`, `build-B<n>.log` | você — comandos, escopo e erros da checagem de compilação | `B<n>-XX` |
 | `fix-B<n>-g<k>.md` | fix-task-agent — erros de compilação/lint | responde `B<n>-XX` |
 | `review-R1-A.md`, `review-R1-B.md` | code-reviewer-agent, rodada 1 (lente A conformidade, lente B correção) | `R1-AXX`, `R1-BXX` |
@@ -117,6 +120,7 @@ Chaves da graduação (linhas `chave: valor`, depois do cabeçalho do preparo):
 
 ```
 graduacao_passo: <passo concluído> → <próximo passo>
+pre_review: <voltas feitas>/<máx> <limpo | corrigiu | parou | pulado: motivo> (<backend>)
 rodada_review: <N>
 sha_impl: <commit da implementação>
 sha_master: <master integrada>
@@ -153,7 +157,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/scrip
 powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/scripts/log-fase.ps1" -Acao fim    -WorkDir tmp/pipeline/wi-<id> -Fase <fase> [-Status ...] [-Nota "..."]
 ```
 
-Fases: `compilacao-B<n>` (`-Status falha` se vermelha), `review-R<N>`
+Fases: `pre-review-<k>` (uma por volta; `-Nota` com o veredito e o backend), `compilacao-B<n>` (`-Status falha` se vermelha), `review-R<N>`
 (lentes + visual em paralelo, até todos voltarem; `-Nota` com o veredicto),
 `fix-R<N>`, `merge-master` (do commit da implementação ao merge concluído),
 `review-M<n>`, `fix-M<n>`, `review-final-<k>`, `fix-RF<k>`, `push-P<n>` (só a
@@ -168,6 +172,9 @@ Se o script falhar, siga sem registrar — o cronômetro nunca bloqueia.
 
 ## Contadores — você é o único dono
 
+- **Voltas do pré-review:** máx `node "${CLAUDE_PLUGIN_ROOT}/scripts/modelos.mjs" --voltas-pre-review`
+  (`pre_review.voltas_max` no `harness.config.json`, hoje 2). Não consomem
+  rodadas de review; acabou o limite, segue para a compilação sem volta extra.
 - **Rodadas de review:** máx 3. A rodada 1 tem duas lentes em paralelo (A e
   B); as rodadas 2 e 3 são de verificação, com um revisor. Você numera e
   informa a rodada no prompt do `harness:code-reviewer-agent`; ele não conta
@@ -284,6 +291,43 @@ Leia `estado.md`. Com `graduacao_passo` preenchido, continue do próximo
 passo — não refaça rodada concluída. Com `aguardando: E<n>`/`P<n>`, aplique
 a decisão gravada no arquivo (seções acima) antes de tudo.
 
+### 0.5 Pré-review no Grok — antes da checagem e da rodada 1
+
+O Opus é o revisor caro: o pré-review tira do caminho o que é óbvio (erro de
+compilação ou de lint, aviso da trava estática, `using` sem uso, código morto,
+log esquecido, null evidente, registro de DI faltando) para as duas lentes
+gastarem a rodada 1 com o que exige julgamento. Ele **não** substitui nenhuma
+rodada nem dá veredito: o Opus revisa o diff inteiro, inclusive o que o
+pré-review mudou. Só roda uma vez por WI, aqui; não roda de novo em M, RF, C
+nem E.
+
+1. `node "${CLAUDE_PLUGIN_ROOT}/scripts/modelos.mjs" pre-review`: `nenhum` →
+   pule (`pre_review: pulado: config`) e vá ao passo 1. `--voltas-pre-review`
+   igual a `0` também pula.
+2. Para `k` = 1 até o máximo, abra a fase `pre-review-<k>`, grave
+   `pedido-pre-review-<k>.md` — caminho do plano, a baseline (SHA-base do
+   `preflight.md`), "volta `k` de `<máx>`", a saída `<WorkDir>/pre-review-<k>.md`,
+   a regra da trava (acima) e "testes só dirigidos" — e rode, em **Bash em
+   segundo plano** (`run_in_background`; espere terminar):
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/rodar-agente.mjs" --agente pre-review --workdir <WorkDir> --prompt-arquivo <WorkDir>/pedido-pre-review-<k>.md`
+   (sem `--backend`: o runner segue a lista `kilo > agy`). Leia **só** a linha
+   `veredito:` e os títulos dos itens do `pre-review-<k>.md`.
+   - Saída `0` e `veredito: limpo` → pare as voltas.
+   - Saída `0` e `veredito: corrigiu` → próxima volta, se houver; no limite, pare.
+   - Saída `0` e `veredito: parou` → pare as voltas e registre o motivo.
+   - Saída `3` (violação de trava) → escalação `fix`, como no passo 4.
+   - Saída `4` (negação na sessão) → pare as voltas e registre "pré-review não
+     confiável": avise as lentes no prompt da rodada 1 para não usar o
+     `pre-review-<k>.md` dessa volta.
+   - Saída `5`, `6` ou falha ao iniciar → pule o pré-review (`pulado: <motivo
+     do stderr>`). Não existe pré-review no Claude: a rodada 1 cobre.
+   - Outra falha (o backend caiu depois de mexer na árvore) → pare, registre
+     "pré-review interrompido": as mudanças parciais ficam no diff que a
+     checagem de compilação e a rodada 1 vão ver.
+   Feche a fase com o veredito e o backend do stderr (`backend=`).
+3. Grave `pre_review:` em `estado.md` e siga para o passo 1 (a checagem roda
+   **depois** do pré-review, então cobre o que ele mudou).
+
 ### 1. Checagem de compilação (`B<n>`) — não é o gate
 
 #### 1.1 Descobrir os comandos — uma vez por WI
@@ -341,8 +385,8 @@ inteiro.
   pela regra do passo 3). Depois, nova checagem `B<n+1>` no mesmo ponto.
   Segunda vermelha seguida → escalação `build`.
 
-Pontos do fluxo em que a checagem roda: **antes da rodada 1** (o revisor não
-gasta rodada com código que não compila), **depois do merge da master**
+Pontos do fluxo em que a checagem roda: **antes da rodada 1**, depois do
+pré-review (o revisor não gasta rodada com código que não compila), **depois do merge da master**
 (passo 5) e **antes de todo pedido de push** (passos 7 e 10).
 
 ### 2. Review rodada 1 — duas lentes (e a verificação visual)
@@ -410,17 +454,22 @@ O mesmo grafo vale para os fixes de B, M, RF, C e E.
 
 ### 4. Ciclo review ↔ fix (máx 3 rodadas) — só testes dirigidos
 
-**Backend dos fixes (vale para todo "invoque o `fix-task-agent`" abaixo: review, merge, esteira e escalação).**
-Rode `node "${CLAUDE_PLUGIN_ROOT}/scripts/modelos.mjs" fix-task`: `claude` → Agent
-`harness:fix-task-agent`; `agy <modelo>` → Bash (em segundo plano, um por grupo, no
-mesmo bloco) `node "${CLAUDE_PLUGIN_ROOT}/scripts/rodar-gemini.mjs" --agente fix-task --modelo <modelo> --workdir <WorkDir> --prompt-arquivo <WorkDir>/pedido-fix-<id>.md`,
-com o mesmo conteúdo do pedido (relatório, IDs do grupo, saída, trava). Use
-`run_in_background` e espere todos: o Bash em primeiro plano é cortado em 10
-minutos. Saída `3` = violação de trava pós-execução: pare e escale. Saída `4` =
-permissão negada em silêncio no `agy` (`negacoes-<pedido>.txt`): o fix não é
-confiável — refaça aquele grupo no `fix-task-agent` do Claude e registre. Saída
-`2` (travas do git ausentes, master, `platform/**`) ou `5` (`agy` incompatível)
-ou falha ao iniciar: caia para o `fix-task-agent` do Claude e registre no relatório.
+**Backend dos fixes (vale para todo "invoque o `fix-task-agent`" abaixo: compilação, review, merge, revisão final, esteira e escalação).**
+Rode `node "${CLAUDE_PLUGIN_ROOT}/scripts/modelos.mjs" fix-task --cadeia` (hoje
+`kilo > agy > claude`: o Grok 4.6 chega pelo Kilo Code CLI). Começa em `claude` → Agent `harness:fix-task-agent`.
+Começa em `kilo`, `grok` ou `agy` → Bash (em segundo plano, um por grupo, no mesmo
+bloco) `node "${CLAUDE_PLUGIN_ROOT}/scripts/rodar-agente.mjs" --agente fix-task --workdir <WorkDir> --prompt-arquivo <WorkDir>/pedido-fix-<id>.md`,
+sem `--backend` (o runner percorre a lista e pula o backend sem cota, ausente
+ou que não iniciou, se a árvore ficou intacta), com o mesmo conteúdo do pedido
+(relatório, IDs do grupo, saída, trava). Use `run_in_background` e espere
+todos: o Bash em primeiro plano é cortado em 10 minutos. Saídas:
+`3` = violação de trava pós-execução: pare e escale. `4` = permissão negada na
+sessão (`negacoes-<pedido>.txt`): o fix não é confiável — refaça aquele grupo
+no `fix-task-agent` do Claude e registre. `6` (`reserva: claude`) = nenhum
+backend externo pôde trabalhar: rode o grupo no `fix-task-agent` do Claude,
+sem escalar. `2` (travas do git ausentes, master, `platform/**`), `5` (CLI
+incompatível sem reserva) ou outra falha: caia para o `fix-task-agent` do
+Claude e registre no relatório.
 
 **Se houver grupos paralelos:** invoque **um `harness:fix-task-agent` por grupo**,
 todos em paralelo (múltiplas chamadas Agent no mesmo bloco). Cada agente
@@ -744,6 +793,9 @@ Informe o resultado final (o pipeline-agent repassa ao dev):
   concluir é do dev.
 - **Code Review IA:** cada discussão ativa com o veredito do `ia-C<n>.md`
   (procede / não procede, com a evidência para o revisor responder).
+- Pré-review: voltas, veredito de cada uma, quantos itens corrigiu e quantos
+  deixou para o review, e o backend (ou o motivo do pulo).
+- Backend de cada fix (`kilo`, `grok`, `agy` ou Claude) e os pulos de reserva.
 - Quantas rodadas de review (e quais achados vieram de cada lente),
   passagens da revisão final, checagens de compilação e correções da
   esteira (`C<n>`, com a classe de cada falha).
