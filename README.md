@@ -57,7 +57,7 @@ O preparo faz **dois commits**: insumos (spec criada ou alterada) e depois o pla
 
 ## Modelos: Claude planeja e revisa, Grok 4.6 (pelo Kilo Code) implementa e corrige
 
-`harness.config.json` diz quem roda cada agente, **em ordem de reserva**; `node scripts/modelos.mjs <agente> --cadeia` mostra a lista (ex.: `kilo kilo/x-ai/grok-4.6 > agy gemini-4-neon-high > claude`).
+`harness.config.json` diz quem roda cada agente, **em ordem de reserva**; `node scripts/modelos.mjs <agente> --cadeia` mostra a lista (ex.: `kilo xai/grok-4.6 > agy gemini-4-neon-high > claude`).
 
 | Agente | Quem roda | Por quê |
 | --- | --- | --- |
