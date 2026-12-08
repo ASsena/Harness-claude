@@ -1,6 +1,7 @@
 // Peças comuns aos backends externos (agy, grok): versão, flags, negação silenciosa, cota, binário.
 
 import fs from 'node:fs';
+import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 export function compararVersao(a, b) {
@@ -23,9 +24,25 @@ export function flagsAusentes(args, helpText) {
   return flagsUsadas(args).filter((f) => !new RegExp(`(^|[\\s,])${f.replace(/[-]/g, '\\-')}([\\s=,<\\[]|$)`, 'm').test(help));
 }
 
-// Um "binário" .mjs/.js roda pelo node (os CLIs falsos dos testes funcionam igual no Windows).
+// Um "binário" que é script Node (.mjs/.js, ou sem extensão com shebang de node — a entrada do pacote
+// npm do Kilo) roda pelo node. Os CLIs falsos dos testes funcionam igual no Windows.
+export function ehScriptNode(bin) {
+  const b = String(bin);
+  if (/\.(mjs|cjs|js)$/i.test(b)) return true;
+  if (path.extname(b)) return false;
+  try {
+    const fd = fs.openSync(b, 'r');
+    const buf = Buffer.alloc(64);
+    fs.readSync(fd, buf, 0, 64, 0);
+    fs.closeSync(fd);
+    return /^#!.*\bnode\b/.test(buf.toString('utf8').split('\n')[0]);
+  } catch {
+    return false;
+  }
+}
+
 export function comoExecutar(bin, args) {
-  return /\.(mjs|cjs|js)$/i.test(String(bin)) ? [process.execPath, [bin, ...args]] : [bin, args];
+  return ehScriptNode(bin) ? [process.execPath, [bin, ...args]] : [bin, args];
 }
 
 export function rodarSimples(bin, args, timeout = 30000) {

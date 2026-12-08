@@ -75,3 +75,16 @@ test('limite de voltas do pré-review', () => {
   assert.equal(voltasPreReview({ config: {}, env: {} }), 2);
   assert.equal(voltasPreReview({ config: {}, env: { HARNESS_PRE_REVIEW_VOLTAS: '0' } }), 0);
 });
+
+test('kilo: modelo vazio = padrão do Kilo; HARNESS_KILO_MODEL troca', () => {
+  const cfg = { modelos: { kilo: '' }, agentes: { 'execute-task': { backends: ['kilo', 'agy', 'claude'] } } };
+  const r = resolver('execute-task', { config: cfg, env: {} });
+  assert.deepEqual(r.reservas[0], { backend: 'kilo', modelo: '' });
+  assert.equal(resolver('execute-task', { config: cfg, env: { HARNESS_KILO_MODEL: 'kilo/x-ai/grok-4.6' } }).modelo, 'kilo/x-ai/grok-4.6');
+});
+
+test('backends externos das listas (para o --smoke sem --backend)', async () => {
+  const { externosConfigurados } = await import('./modelos.mjs');
+  const cfg = { agentes: { 'execute-task': ['kilo', 'agy', 'claude'], 'pre-review': ['kilo'], mockup: ['claude'] } };
+  assert.deepEqual(externosConfigurados({ config: cfg, env: {} }), ['kilo', 'agy']);
+});

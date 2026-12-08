@@ -30,7 +30,7 @@ harness:pipeline-agent`)".
 
 Profundidade de agentes: você (thread principal) → `harness:graduation-agent` (1) →
 `harness:code-reviewer-agent`/`harness:fix-task-agent`/`harness:visual-check-agent` (2).
-Fica dentro do limite padrão. As sessões do `grok`/`agy` não são subagentes: são
+Fica dentro do limite padrão. As sessões do `kilo`/`grok`/`agy` não são subagentes: são
 processos (Bash) disparados por você ou pela graduação.
 
 ## Modos de entrada
@@ -139,7 +139,7 @@ Abra a fase `pipeline`. Abra também o painel de atividade no Orca (uma vez por
 worktree; sem o Orca, não faz nada e diz como acompanhar num terminal):
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/atividade.mjs" abrir-painel`. Ele mostra,
 ao vivo, cada subagente do Claude chamado (hook do plugin) e cada sessão do
-`grok`/`agy` — início, arquivos que ela está mudando, fim, pulo de reserva.
+`kilo`/`agy` — início, arquivos que ela está mudando, fim, pulo de reserva.
 
 Leia **só** `estado.md`, `preflight.md`, `ondas.md`
 e o plano. Não abra a WI, ADRs, rules, `plan-for-cursor` nem o mockup — o
@@ -201,10 +201,10 @@ velocidade.
 **Backend da implementação.** Antes da primeira onda, rode
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/modelos.mjs" execute-task --cadeia`. A
 lista vem do `harness.config.json` em ordem de reserva (hoje
-`grok > agy > claude`):
+`kilo > agy > claude`: o Grok 4.6 chega pelo Kilo Code CLI):
 
 - Começa em `claude` → um `harness:execute-task-agent` por fatia (Agent), como abaixo.
-- Começa em `grok` ou `agy` → uma chamada **Bash em segundo plano por fatia**
+- Começa em `kilo`, `grok` ou `agy` → uma chamada **Bash em segundo plano por fatia**
   (`run_in_background`), no mesmo bloco (paralelo), em vez de Agent:
   `node "${CLAUDE_PLUGIN_ROOT}/scripts/rodar-agente.mjs" --agente execute-task --workdir <WorkDir> --prompt-arquivo <WorkDir>/pedido-<fatia>.md`
   (rode da raiz do worktree da WI; **sem** `--backend` nem `--modelo`: o
@@ -223,12 +223,13 @@ lista vem do `harness.config.json` em ordem de reserva (hoje
     (o stderr traz o comando `travas-git.mjs instalar`; ofereça ao dev rodar).
   - `3` **violação pós-execução** (commit, `.claude/settings.json` tocado,
     hooks alterados) — pare e leve ao dev, não reexecute.
-  - `4` **permissão negada na sessão** (o headless nega e segue; o stderr e as
-    linhas `NEGADO:` ficam em `<WorkDir>/negacoes-<fatia>.txt`): a fatia não é
+  - `4` **permissão negada na sessão** (o headless nega e segue; o stderr, as
+    linhas `NEGADO:` e as ferramentas negadas na saída do `kilo` ficam em
+    `<WorkDir>/negacoes-<fatia>.txt`): a fatia não é
     confiável. Não reexecute no mesmo backend; leve ao dev com a recomendação
     de refazer a fatia no Claude (`execute-task-agent`).
   - `5` CLI ausente ou incompatível e não havia reserva: avise o dev, peça
-    `node "${CLAUDE_PLUGIN_ROOT}/scripts/rodar-agente.mjs" --smoke --backend <grok|agy>`
+    `node "${CLAUDE_PLUGIN_ROOT}/scripts/rodar-agente.mjs" --smoke --backend <kilo|grok|agy>`
     e, para esta sessão, use o `execute-task-agent` do Claude.
   - `6` **nenhum backend externo pôde trabalhar e a reserva seguinte é o
     Claude** (stdout `reserva: claude`): rode aquela fatia no
@@ -237,8 +238,8 @@ lista vem do `harness.config.json` em ordem de reserva (hoje
     com a árvore já mexida: o runner não pula para não misturar trabalho);
     reporte — os demais da onda terminam.
 
-  Para retomar uma fatia interrompida, use `--backend <grok|agy> --resume <id>`
-  (o id está no stderr, `sessao=`, e em `<WorkDir>/grok-sessoes.txt` ou
+  Para retomar uma fatia interrompida, use `--backend <kilo|grok|agy> --resume <id>`
+  (o id está no stderr, `sessao=`, e em `<WorkDir>/kilo-sessoes.txt`, `grok-sessoes.txt` ou
   `<WorkDir>/agy-conversas.txt`). Os tokens entram no mesmo CSV, com o modelo
   de cada backend. Troca rápida para a sessão:
   `HARNESS_BACKEND_EXECUTE_TASK=agy,claude` (ou `claude`).
@@ -270,7 +271,7 @@ paralelismo.
 
 ### 4. Reconciliar após cada onda
 
-**Fatias que rodaram fora do Claude (`grok`/`agy`): conferência determinística primeiro.** Para cada
+**Fatias que rodaram fora do Claude (`kilo`/`grok`/`agy`): conferência determinística primeiro.** Para cada
 uma, rode
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/conferir-fatia.mjs" --workdir <WorkDir> --fatia <fatia> --head <HEAD do preparo>`.
 Saída `1` (impl ausente, negação silenciosa, commit, nenhum comando de teste
@@ -326,7 +327,7 @@ O graduation-agent para e devolve uma linha em dois casos: **escalação**
 
 A graduação roda **sempre no Claude Sonnet**, como subagente: ela faz push
 e PR com a permissão do dev, e para isso precisa do `SendMessage` e do hook
-`trava-remoto`, que os CLIs externos não têm. O Grok entra nas fatias (passo
+`trava-remoto`, que os CLIs externos não têm. O Grok 4.6 (pelo Kilo Code) entra nas fatias (passo
 3), no pré-review antes da rodada 1 do Opus e nos fixes que a graduação
 dispara; o `agy` fica de reserva (lista do `harness.config.json`).
 
@@ -423,7 +424,7 @@ Quando o graduation-agent terminar, reporte ao dev:
 - **Ondas de execução:** quantas ondas, quais fatias em cada uma,
   quais rodaram em paralelo, e desvios do `ondas.md` (se houve)
 - **Backends:** em que backend cada fatia, fix e pré-review rodou
-  (`grok`, `agy` ou Claude) e cada pulo de reserva com o motivo (cota,
+  (`kilo`, `grok`, `agy` ou Claude) e cada pulo de reserva com o motivo (cota,
   CLI ausente, falha ao iniciar)
 - **Resultado:** PR aberto com a esteira verde, PR aberto com pendência
   (vermelha, manual, escalada), pronto para PR sem push, ou parado — com o

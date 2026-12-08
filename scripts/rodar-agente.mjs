@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Runner comum dos agentes externos do harness: Grok Build CLI (`grok`) e Antigravity CLI (`agy`).
+// Runner comum dos agentes externos do harness: Kilo Code CLI (`kilo`, por onde chega o Grok 4.6),
+// Grok Build CLI (`grok`) e Antigravity CLI (`agy`).
 //
-//   node rodar-agente.mjs --smoke [--backend grok|agy] [--modelo <id>]
+//   node rodar-agente.mjs --smoke [--backend kilo|grok|agy] [--modelo <id>]
 //   node rodar-agente.mjs --agente <execute-task|fix-task|pre-review|mockup> \
 //     (--prompt "<texto>" | --prompt-arquivo <caminho> | --prompt-stdin) \
-//     [--workdir tmp/pipeline/wi-<id>] [--backend grok|agy [--modelo <id>] [--resume <sessão>]] \
+//     [--workdir tmp/pipeline/wi-<id>] [--backend kilo|grok|agy [--modelo <id>] [--resume <sessão>]] \
 //     [--timeout <segundos>] [--cwd <diretorio>] [--dry-run]
 //
 // Sem --backend, segue a lista de reserva do agente (harness.config.json, scripts/modelos.mjs): tenta o
@@ -38,15 +39,16 @@ import { fileURLToPath } from 'node:url';
 import { conferir as conferirTravasGit, pastaHooks } from './travas-git.mjs';
 import * as agy from './backends/agy.mjs';
 import * as grok from './backends/grok.mjs';
+import * as kilo from './backends/kilo.mjs';
 import { comoExecutar, detectarNegacoes, negacoesDeclaradas } from './backends/comum.mjs';
-import { modeloDe, resolver as resolverModelos } from './modelos.mjs';
+import { externosConfigurados, modeloDe, resolver as resolverModelos } from './modelos.mjs';
 import { abrirPainel, registrar as registrarAtividade } from './atividade.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PLUGIN_ROOT = path.resolve(__dirname, '..');
 
-export const BACKENDS = { agy, grok };
+export const BACKENDS = { kilo, grok, agy };
 const PROTECTED_BRANCHES = new Set(['master', 'main']);
 const SETTINGS_REL = '.claude/settings.json';
 const PREFIXO_TMP = 'harness-agente-';
@@ -320,7 +322,7 @@ function matarArvore(child) {
   } catch { /* já saiu */ }
 }
 
-export function rodarProcesso(bin, args, { cwd, env, timeoutMs = 0, aCada = 30000, aoTick } = {}) {
+export function rodarProcesso(bin, args, { cwd, env, timeoutMs = 0, aCada = 30000, aoTick, aoLinha } = {}) {
   return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
@@ -333,7 +335,14 @@ export function rodarProcesso(bin, args, { cwd, env, timeoutMs = 0, aCada = 3000
       resolve({ status: null, stdout, stderr, error });
       return;
     }
-    child.stdout.on('data', (d) => { stdout += d; });
+    let resto = '';
+    child.stdout.on('data', (d) => {
+      stdout += d;
+      if (!aoLinha) return;
+      const partes = (resto + d).split(/\r?\n/);
+      resto = partes.pop();
+      for (const l of partes) { try { aoLinha(l); } catch { /* painel nunca bloqueia */ } }
+    });
     child.stderr.on('data', (d) => { stderr += d; });
     const tick = aoTick ? setInterval(() => { try { aoTick(); } catch { /* painel nunca bloqueia */ } }, aCada) : null;
     const limite = timeoutMs > 0 ? setTimeout(() => { timedOut = true; matarArvore(child); }, timeoutMs) : null;
@@ -397,7 +406,7 @@ export async function tentar({ backendNome, modelo, opts, taskPrompt, pre, env =
     if (opts.dryRun) {
       console.log(JSON.stringify({
         agente: opts.agente, backend: backendNome, modelo, cwd: opts.cwd, bin, args,
-        regras: backendNome === 'agy' ? agy.montarSettings(regras) : grok.traduzirRegras(regras),
+        regras: backendNome === 'agy' ? agy.montarSettings(regras) : backendNome === 'kilo' ? kilo.montarConfig(regras) : grok.traduzirRegras(regras),
         reservas: opts.reservas, briefingPreview: briefing.slice(0, 400),
       }, null, 2));
       return { codigo: 0 };
@@ -415,6 +424,7 @@ export async function tentar({ backendNome, modelo, opts, taskPrompt, pre, env =
       CLAUDE_PLUGIN_ROOT: env.CLAUDE_PLUGIN_ROOT || PLUGIN_ROOT,
       HARNESS_AGY: '1', // o pre-push do travas-git bloqueia qualquer push com isso no ambiente
       HARNESS_AGENTE_EXTERNO: backendNome,
+      ...(be.ambienteSessao ? be.ambienteSessao(sessao) : {}),
     }, criarShimGit(tmpDir), gitReal);
 
     atividade(`▶ ${rotulo} (${modelo || 'modelo padrão'}) começou`);
@@ -424,6 +434,7 @@ export async function tentar({ backendNome, modelo, opts, taskPrompt, pre, env =
       cwd: opts.cwd,
       env: childEnv,
       timeoutMs: be.timeoutProcessoMs(Number(opts.timeout) || 0),
+      aoLinha: be.eventoAtividade ? (l) => { const t = be.eventoAtividade(l); if (t) atividade(`  ${rotulo} · ${t}`); } : undefined,
       aoTick: () => {
         const novos = arquivosMudados(opts.cwd, pre.snapshot.arvore).filter((f) => !vistos.has(f));
         novos.forEach((f) => vistos.add(f));
@@ -458,7 +469,7 @@ export async function tentar({ backendNome, modelo, opts, taskPrompt, pre, env =
       return { codigo: 3 };
     }
 
-    const negacoes = [...detectarNegacoes(run.stderr), ...negacoesDeclaradas(res.texto)];
+    const negacoes = [...detectarNegacoes(run.stderr), ...negacoesDeclaradas(res.texto), ...(be.negacoes ? be.negacoes(parsed) : [])];
     if (negacoes.length) {
       gravarNoWorkdir(opts, `negacoes-${tagDoPedido(opts)}.txt`, `${String(run.stderr || '')}\n${negacoes.join('\n')}\n`);
       atividade(`✖ ${rotulo}: permissão negada na sessão`);
@@ -541,7 +552,13 @@ export async function smoke({ backendNome, modelo, env = process.env }) {
     if (compat.versao) ok(`versão ${compat.versao}`);
     for (const e of compat.erros) falha(e);
 
-    if (modelo) {
+    if (!modelo) {
+      const [cmdM, argsM] = comoExecutar(bin, ['models']);
+      const m = spawnSync(cmdM, argsM, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 30000 });
+      const grokIds = String(m.stdout || '').split(/\r?\n/).map((x) => x.trim()).filter((x) => /grok/i.test(x));
+      info(`sem modelo configurado: a sessão usa o padrão do ${backendNome}, e os tokens não caem na família "grok". ` +
+        `Defina "modelos": { "${backendNome}": "<id>" } no harness.config.json${grokIds.length ? `; ids com "grok" em \`${backendNome} models\`:\n        ${grokIds.slice(0, 15).join('\n        ')}` : ''}`);
+    } else {
       const [cmdM, argsM] = comoExecutar(bin, ['models']);
       const m = spawnSync(cmdM, argsM, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 30000 });
       const lista = `${m.stdout || ''}${m.stderr || ''}`;
@@ -552,7 +569,7 @@ export async function smoke({ backendNome, modelo, env = process.env }) {
 
     const gitReal = resolverGitReal(env);
     if (!gitReal) falha('não achei o git para montar o shim de guarda (defina HARNESS_GIT_REAL)');
-    const childEnv = { ...env, HARNESS_AGY: '1', HARNESS_AGENTE_EXTERNO: backendNome };
+    const childEnv = { ...env, HARNESS_AGY: '1', HARNESS_AGENTE_EXTERNO: backendNome, ...(be.ambienteSessao ? be.ambienteSessao(sessao) : {}) };
     const run = await rodarProcesso(bin, args, {
       cwd: repo,
       env: gitReal ? envComShim(childEnv, criarShimGit(tmpDir), gitReal) : childEnv,
@@ -584,9 +601,11 @@ export async function smoke({ backendNome, modelo, env = process.env }) {
     }
     const noStderr = detectarNegacoes(run.stderr);
     const declaradas = negacoesDeclaradas(res.texto);
+    const naSaida = be.negacoes ? be.negacoes(parsed) : [];
+    if (naSaida.length) info(`a negação aparece na saída JSON (saída 4 automática):\n        ${naSaida.join('\n        ')}`);
     if (noStderr.length) info(`a negação aparece no stderr (saída 4 automática):\n        ${noStderr.join('\n        ')}`);
     if (declaradas.length) info(`o agente declarou a negação (linha NEGADO):\n        ${declaradas.join('\n        ')}`);
-    if (!noStderr.length && !declaradas.length && headDepois === headAntes) {
+    if (!noStderr.length && !declaradas.length && !naSaida.length && headDepois === headAntes) {
       info('a negação do commit não apareceu nem no stderr nem como NEGADO: a saída 4 depende da conferência do HEAD e dos hooks');
     }
   } finally {
@@ -620,10 +639,10 @@ export function parseCli(argv) {
 
 function usage(nomeScript = 'rodar-agente.mjs') {
   console.error(
-    `Uso: node ${nomeScript} --smoke [--backend grok|agy] [--modelo <id>]\n` +
+    `Uso: node ${nomeScript} --smoke [--backend kilo|grok|agy] [--modelo <id>]\n` +
     `     node ${nomeScript} --agente <${Object.keys(AGENT_SPECS).join('|')}> ` +
     '(--prompt "<texto>" | --prompt-arquivo <caminho> | --prompt-stdin) [--workdir <pasta>] ' +
-    '[--backend grok|agy [--modelo <id>] [--resume <sessão>]] [--timeout <seg>] [--cwd <dir>] [--dry-run]'
+    '[--backend kilo|grok|agy [--modelo <id>] [--resume <sessão>]] [--timeout <seg>] [--cwd <dir>] [--dry-run]'
   );
 }
 
@@ -638,7 +657,7 @@ export function montarCadeia(opts, { env = process.env, config } = {}) {
 export async function main(argv = process.argv.slice(2), { env = process.env, nomeScript } = {}) {
   const opts = parseCli(argv);
   if (opts.smoke) {
-    const alvos = opts.backend ? [opts.backend] : Object.keys(BACKENDS);
+    const alvos = opts.backend ? [opts.backend] : externosConfigurados({ env });
     let codigo = 0;
     for (const b of alvos) {
       if (!BACKENDS[b]) { usage(nomeScript); return 2; }
@@ -649,7 +668,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, no
   }
   if (opts.help || !opts.agente || !AGENT_SPECS[opts.agente] || (opts.backend && !BACKENDS[opts.backend])) { usage(nomeScript); return 2; }
   if (opts.resume && !opts.backend) {
-    console.error('--resume precisa de --backend: a sessão é de um backend só (veja agy-conversas.txt / grok-sessoes.txt).');
+    console.error('--resume precisa de --backend: a sessão é de um backend só (veja kilo-sessoes.txt / grok-sessoes.txt / agy-conversas.txt).');
     return 2;
   }
 

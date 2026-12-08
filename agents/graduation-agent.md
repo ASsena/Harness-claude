@@ -2,7 +2,7 @@
 name: graduation-agent
 model: sonnet
 description: >
-  Orquestrador final do ciclo de desenvolvimento. Roda um pré-review no Grok
+  Orquestrador final do ciclo de desenvolvimento. Roda um pré-review no Grok 4.6, pelo Kilo Code
   (corrige o óbvio, com limite de voltas); compila; roda o review em
   duas lentes (code-reviewer-agent) e, quando o plano tem visual_reference, a
   verificação visual (visual-check-agent), em paralelo; dispara fixes em
@@ -310,7 +310,7 @@ nem E.
    a regra da trava (acima) e "testes só dirigidos" — e rode, em **Bash em
    segundo plano** (`run_in_background`; espere terminar):
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/rodar-agente.mjs" --agente pre-review --workdir <WorkDir> --prompt-arquivo <WorkDir>/pedido-pre-review-<k>.md`
-   (sem `--backend`: o runner segue a lista `grok > agy`). Leia **só** a linha
+   (sem `--backend`: o runner segue a lista `kilo > agy`). Leia **só** a linha
    `veredito:` e os títulos dos itens do `pre-review-<k>.md`.
    - Saída `0` e `veredito: limpo` → pare as voltas.
    - Saída `0` e `veredito: corrigiu` → próxima volta, se houver; no limite, pare.
@@ -456,8 +456,8 @@ O mesmo grafo vale para os fixes de B, M, RF, C e E.
 
 **Backend dos fixes (vale para todo "invoque o `fix-task-agent`" abaixo: compilação, review, merge, revisão final, esteira e escalação).**
 Rode `node "${CLAUDE_PLUGIN_ROOT}/scripts/modelos.mjs" fix-task --cadeia` (hoje
-`grok > agy > claude`). Começa em `claude` → Agent `harness:fix-task-agent`.
-Começa em `grok` ou `agy` → Bash (em segundo plano, um por grupo, no mesmo
+`kilo > agy > claude`: o Grok 4.6 chega pelo Kilo Code CLI). Começa em `claude` → Agent `harness:fix-task-agent`.
+Começa em `kilo`, `grok` ou `agy` → Bash (em segundo plano, um por grupo, no mesmo
 bloco) `node "${CLAUDE_PLUGIN_ROOT}/scripts/rodar-agente.mjs" --agente fix-task --workdir <WorkDir> --prompt-arquivo <WorkDir>/pedido-fix-<id>.md`,
 sem `--backend` (o runner percorre a lista e pula o backend sem cota, ausente
 ou que não iniciou, se a árvore ficou intacta), com o mesmo conteúdo do pedido
@@ -795,7 +795,7 @@ Informe o resultado final (o pipeline-agent repassa ao dev):
   (procede / não procede, com a evidência para o revisor responder).
 - Pré-review: voltas, veredito de cada uma, quantos itens corrigiu e quantos
   deixou para o review, e o backend (ou o motivo do pulo).
-- Backend de cada fix (`grok`, `agy` ou Claude) e os pulos de reserva.
+- Backend de cada fix (`kilo`, `grok`, `agy` ou Claude) e os pulos de reserva.
 - Quantas rodadas de review (e quais achados vieram de cada lente),
   passagens da revisão final, checagens de compilação e correções da
   esteira (`C<n>`, com a classe de cada falha).

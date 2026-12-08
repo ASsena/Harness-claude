@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-// Diz quem roda cada agente do harness (claude | grok | agy), com a lista de reserva, lendo
+// Diz quem roda cada agente do harness (claude | kilo | grok | agy), com a lista de reserva, lendo
 // harness.config.json.
 //
-//   node modelos.mjs <agente>            → o primeiro da lista: "claude", "grok <modelo>", "agy <modelo>" ou "nenhum"
-//   node modelos.mjs <agente> --cadeia   → a lista inteira: "grok grok-4.6 > agy gemini-4-neon-high > claude"
+//   node modelos.mjs <agente>            → o primeiro da lista: "claude", "kilo <modelo>", "agy <modelo>"… ou "nenhum"
+//   node modelos.mjs <agente> --cadeia   → a lista inteira: "kilo x-ai/grok-4.6 > agy gemini-4-neon-high > claude"
 //   node modelos.mjs --json              → a tabela resolvida
 //   node modelos.mjs --voltas-pre-review → limite de voltas do pré-review (pre_review.voltas_max; HARNESS_PRE_REVIEW_VOLTAS)
 //
-// Config: "agentes": { "<agente>": { "backends": ["grok", "agy", "claude"] } } e "modelos": { "grok": ..., "agy": ... }
+// Config: "agentes": { "<agente>": { "backends": ["kilo", "agy", "claude"] } } e "modelos": { "kilo": ..., "agy": ... }
 // (um agente pode ter "modelos" próprio). Formato antigo ({ "backend": "agy", "modelo": "..." }) continua valendo.
-// Env sobrescreve o arquivo: HARNESS_BACKEND_<AGENTE> (execute-task → EXECUTE_TASK) = "grok,agy,claude" ou um só;
-// HARNESS_GROK_MODEL e HARNESS_GEMINI_MODEL trocam o modelo.
+// Env sobrescreve o arquivo: HARNESS_BACKEND_<AGENTE> (execute-task → EXECUTE_TASK) = "kilo,agy,claude" ou um só;
+// HARNESS_KILO_MODEL, HARNESS_GROK_MODEL e HARNESS_GEMINI_MODEL trocam o modelo.
 //
 // Regras fixas:
 //   - Só execute-task, fix-task, mockup e pre-review têm runner externo (scripts/rodar-agente.mjs).
@@ -22,13 +22,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const BACKENDS_EXTERNOS = ['grok', 'agy'];
+export const BACKENDS_EXTERNOS = ['kilo', 'grok', 'agy'];
 export const RUNNER_AGENTS = new Set(['execute-task', 'fix-task', 'mockup', 'pre-review']);
 // Compatibilidade: nome antigo.
 export const AGY_AGENTS = RUNNER_AGENTS;
 const SEM_CLAUDE = new Set(['pre-review']);
-export const MODELOS_PADRAO = { grok: 'grok-4.6', agy: 'gemini-4-neon-high' };
-const ENV_MODELO = { grok: 'HARNESS_GROK_MODEL', agy: 'HARNESS_GEMINI_MODEL' };
+// kilo vazio = o modelo padrão da config do Kilo (não há id conferido para o Grok 4.6 lá; o smoke lista).
+export const MODELOS_PADRAO = { kilo: '', grok: 'grok-4.6', agy: 'gemini-4-neon-high' };
+const ENV_MODELO = { kilo: 'HARNESS_KILO_MODEL', grok: 'HARNESS_GROK_MODEL', agy: 'HARNESS_GEMINI_MODEL' };
 
 export function lerConfig() {
   return JSON.parse(fs.readFileSync(path.join(ROOT, 'harness.config.json'), 'utf8'));
@@ -42,7 +43,8 @@ export function modeloDe(backend, { agente, config, env = process.env } = {}) {
     || entry.modelos?.[backend]
     || (entry.backend === backend && entry.modelo)
     || cfg.modelos?.[backend]
-    || MODELOS_PADRAO[backend];
+    || MODELOS_PADRAO[backend]
+    || '';
 }
 
 function listaCrua(agente, cfg, env) {
@@ -72,6 +74,14 @@ export function voltasPreReview({ config, env = process.env } = {}) {
   const cfg = config ?? lerConfig();
   const n = Number(env.HARNESS_PRE_REVIEW_VOLTAS || cfg.pre_review?.voltas_max || 2);
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 2;
+}
+
+// Backends externos que aparecem em alguma lista (o --smoke sem --backend confere só esses).
+export function externosConfigurados({ config, env = process.env } = {}) {
+  const cfg = config ?? lerConfig();
+  const usados = new Set();
+  for (const a of RUNNER_AGENTS) for (const r of resolver(a, { config: cfg, env }).reservas) if (r.backend !== 'claude') usados.add(r.backend);
+  return BACKENDS_EXTERNOS.filter((b) => usados.has(b));
 }
 
 export function formatar(r) {
