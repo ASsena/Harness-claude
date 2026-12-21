@@ -1,6 +1,6 @@
 ---
 name: mockup-agent
-model: sonnet
+model: claude-sonnet-5-6
 description: >
   Monta, confere e publica o mockup de uma WI com a skill /harness:mockup-task
   (captura da tela real, peças broker-*, fidelidade, artefato) e devolve tudo

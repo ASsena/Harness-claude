@@ -44,3 +44,7 @@ Bom:
 
 - `AskUserQuestion`: o contexto vai no próprio campo da pergunta, porque o dev pode ver só o diálogo. `header` com o assunto ("Histórico"), nunca o ID. O efeito de cada opção vai na descrição dela.
 - **Subagente grava a pergunta já neste formato** no arquivo de escalação, no `merge-M<n>.md` ou nas pendências do mockup. Quem leva ao dev confere e reescreve o que estiver em jargão, sem mudar o sentido nem a recomendação.
+
+## Quando o dev não entende
+
+Se o dev responde com dúvida sobre a pergunta ("não entendi", "o que é isso?", pede mais contexto) e você precisa perguntar de novo, a nota que fecha a fase começa com `reformulada:`, como em `-Nota "reformulada: historico troca vinculo: mascarar"`. É assim que o painel de métricas conta as perguntas que não ficaram claras na primeira vez.

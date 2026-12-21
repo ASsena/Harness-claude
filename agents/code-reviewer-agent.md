@@ -1,6 +1,6 @@
 ---
 name: code-reviewer-agent
-model: opus
+model: claude-opus-5-6
 description: >
   Revisa o código implementado pelo execute-task-agent usando a skill
   /harness:execute-review. Avalia em três eixos (Standards, Spec, Correção) —

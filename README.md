@@ -61,11 +61,13 @@ Toda pergunta que chega ao dev, em qualquer etapa, segue `referencias/perguntas.
 
 `harness.config.json` diz quem roda cada agente, **em ordem de reserva**; `node scripts/modelos.mjs <agente> --cadeia` mostra a lista (ex.: `kilo xai/grok-4.6 > agy gemini-4-neon-high > claude`).
 
+Versões: o frontmatter de cada agente fixa o ID completo (`claude-opus-5-6`, `claude-sonnet-5-6`), para não depender de para onde o Claude Code aponta os apelidos `opus` e `sonnet`. A troca por rodada do revisor usa o apelido `"sonnet"` (a ferramenta Agent só aceita apelido); para ele cair no Sonnet 5.6, `ANTHROPIC_DEFAULT_SONNET_MODEL=claude-sonnet-5-6` no `env` do `~/.claude/settings.json`. Sem isso, essas rodadas usam o Sonnet que o apelido aponta na versão instalada.
+
 | Agente | Quem roda | Por quê |
 | --- | --- | --- |
 | `plan-task`, `code-reviewer` na primeira leitura (rodada 1, passagem 1 da final, `r1` de recorte) | Claude **Opus** | julgamento; o review por outro modelo pega o que o autor (Grok) não pega |
 | `code-reviewer` da segunda rodada em diante (rodadas 2 e 3, passagem 2, `r2`, revisão de escalação) | Claude **Sonnet** | só confere se os fixes resolveram, pelo delta; o orquestrador passa `model: "sonnet"` na chamada, por cima do frontmatter |
-| `pipeline` | Claude **Sonnet** | só confere, dispara ondas e espera; a sessão inteira relê o contexto a cada chamada, então o modelo dela pesa muito. Para voltar ao Opus: `model: opus` no frontmatter de `agents/pipeline-agent.md` |
+| `pipeline` | Claude **Sonnet** | só confere, dispara ondas e espera; a sessão inteira relê o contexto a cada chamada, então o modelo dela pesa muito. Para voltar ao Opus: `model: claude-opus-5-6` no frontmatter de `agents/pipeline-agent.md` |
 | `graduation`, `pr`, `mockup`, `visual-check` | Claude **Sonnet** | a graduação conduz o review e os fixes; o `pr` faz push e PR com a permissão do dev (`SendMessage` + hook `trava-remoto`); mockup publica artefato; visual-check usa o Playwright MCP |
 | `execute-task`, `fix-task` | **Grok 4.6 pelo Kilo Code** (`kilo`) → reserva `agy` → reserva Claude Sonnet | volume de código; o Grok é da empresa e não tem cota |
 | `pre-review` (novo) | **Grok 4.6 pelo Kilo Code** → reserva `agy`; sem Claude (sem reserva, pula) | na graduação, antes da rodada 1 do Opus: revisa o diff e corrige só o óbvio, com limite de voltas (`pre_review.voltas_max`, hoje 2) |
@@ -132,6 +134,26 @@ Mostra, por WI, o contexto enviado ao Opus, ao Sonnet, ao Grok e ao Gemini (fam�
 
 Testes: `node --test scripts/*.test.mjs hooks/*.test.mjs` (os do runner usam um CLI falso em `scripts/testes/cli-falso.mjs`; nada sai da máquina).
 
+### Métricas por WI
+
+```
+node scripts/metricas.mjs resumo --wi 4079     # grava ~/.claude/brixbroker/metricas/wi-4079.json e tmp/pipeline/wi-4079/metricas.md
+node scripts/metricas.mjs painel               # recalcula as WIs de tmp/pipeline/ e grava ~/.claude/brixbroker/metricas/painel.html
+node scripts/metricas.mjs escape --wi 4079 --descricao "anexo some ao trocar de aba" --achado-em "bug 4301" --cor 🔴
+```
+
+O `pipeline-agent` roda `resumo` e `painel` no fim de cada WI. Rode da raiz do repositório de trabalho (ou passe `--cwd`). Por WI:
+
+- **Custo por etapa e por agente e modelo**, a partir do `pipeline-tokens.csv`, a preço de tabela da API (cache escrito como 5 minutos). É peso para comparar WIs, não a conta. Grok e Gemini entram só como contexto.
+- **Revisão até o verde:** rodadas de review, passagens da final, fixes de review e escalações; à parte, correções de compilação, da master e da esteira (contadas pelos arquivos do `WorkDir`).
+- **Achados por cor e origem** (pré-review, review rodada 1, rodadas seguintes, visual, final, escalação, recorte), e por eixo. Conta só achados novos de cada relatório.
+- **Defeitos que escaparam:** os registrados com `escape` depois do merge, e as correções que só a esteira pegou.
+- **Perguntas a você:** dúvidas e escalações, e quantas foram `reformulada:` (ver `referencias/perguntas.md`); portões e pedidos de permissão contam à parte.
+- **Mockup:** rodadas no portão até a primeira aprovação.
+- **Tempo:** total (união das fases, sem contar duas vezes as aninhadas), do harness, esperando você e de esteira.
+
+O JSON por WI fica fora do `tmp/`, então o painel mantém as WIs cuja pasta já foi apagada.
+
 ## Fluxo no Orca
 
 Uma WI = um worktree = uma branch, e as duas sessões rodam nesse mesmo worktree:
@@ -141,7 +163,7 @@ Uma WI = um worktree = uma branch, e as duas sessões rodam nesse mesmo worktree
 2. Terminal 1, preparo: `claude --agent harness:plan-task-agent "<WI>"`.
 3. Terminal novo no **mesmo worktree**, execução: `claude --agent harness:pipeline-agent "executar wi-<id>"`. O pipeline abre o painel de atividade num terminal do Orca. As fatias vão para o Grok 4.6 (Kilo Code) por baixo, em paralelo (reserva `agy`, depois Claude), são conferidas por script e retestadas; na graduação, pré-review e fixes no Grok, review no Opus, push e PR no Sonnet.
 4. Outras WIs: outro worktree, outra dupla de terminais. Os worktrees não se enxergam, então rodam em paralelo.
-5. A cada 2–3 WIs: `node scripts/tokens.mjs comparar`.
+5. A cada 2–3 WIs: abra o painel de métricas (`node scripts/metricas.mjs painel`, ver "Métricas por WI").
 
 ### Subagentes visíveis no Orca
 

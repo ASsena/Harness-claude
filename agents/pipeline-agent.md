@@ -1,6 +1,6 @@
 ---
 name: pipeline-agent
-model: sonnet
+model: claude-sonnet-5-6
 description: >
   Executor do pipeline de uma WI já preparada pelo plan-task-agent: confere
   a entrega do preparo (plano aprovado e commitado, preflight.md, ondas.md),
@@ -93,7 +93,7 @@ A execução é **um run próprio**, separado do run do preparo (que o
 | `pr` | trabalho | antes de invocar o pr-agent | ele devolveu o resultado final (não uma escalação nem um pedido) |
 | `escalacao-<tipo>` | **espera** | primeira pergunta de uma escalação ao dev | última resposta |
 | `permissao-remoto` | **espera** | pergunta de um pedido de permissão (5.2) | resposta do dev (`-Nota` com `P<n>` e a decisão) |
-| `pergunta` | **espera** | qualquer outra `AskUserQuestion` (trava, árvore, dúvida de onda) | resposta do dev (`-Nota` com o tema) |
+| `pergunta` | **espera** | qualquer outra `AskUserQuestion` (trava, árvore, dúvida de onda) | resposta do dev (`-Nota` com o tema; `reformulada: <tema>` se precisou perguntar de novo) |
 
 Enquanto o agente está parado numa escalação ou num pedido de permissão, a
 fase dele (`graduacao` ou `pr`) fica aberta e a de espera corre dentro dela — o
@@ -434,6 +434,10 @@ processo.**
 7. **Tempos:** feche a fase `pipeline` (e o que ainda estiver aberto) e cole a
    saída do `-Acao resumo`, com o caminho do CSV. O tempo do preparo está no
    run anterior da mesma pasta.
+8. **Métricas:** depois de fechar as fases, rode
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/metricas.mjs" resumo --wi <id>` e
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/metricas.mjs" painel`. Não cole a saída:
+   dê só o caminho do `metricas.md` da WI e do `painel.html`.
 
 ## Modo fatia adicional
 
