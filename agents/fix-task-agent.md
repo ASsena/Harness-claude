@@ -1,6 +1,6 @@
 ---
 name: fix-task-agent
-model: sonnet
+model: claude-sonnet-5-6
 description: >
   Recebe o relatório do code-reviewer-agent (ou erros da checagem de
   compilação, falhas da esteira do PR, conflitos de merge, ou decisões de

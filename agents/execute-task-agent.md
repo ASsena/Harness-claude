@@ -1,6 +1,6 @@
 ---
 name: execute-task-agent
-model: sonnet
+model: claude-sonnet-5-6
 description: >
   Recebe o caminho de um plano (.cursor/plans/*.plan.md) e implementa
   fatia por fatia seguindo a skill /harness:execute-implement. Escreve código

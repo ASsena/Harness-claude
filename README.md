@@ -61,11 +61,13 @@ Toda pergunta que chega ao dev, em qualquer etapa, segue `referencias/perguntas.
 
 `harness.config.json` diz quem roda cada agente, **em ordem de reserva**; `node scripts/modelos.mjs <agente> --cadeia` mostra a lista (ex.: `kilo xai/grok-4.6 > agy gemini-4-neon-high > claude`).
 
+Versões: o frontmatter de cada agente fixa o ID completo (`claude-opus-5-6`, `claude-sonnet-5-6`), para não depender de para onde o Claude Code aponta os apelidos `opus` e `sonnet`. A troca por rodada do revisor usa o apelido `"sonnet"` (a ferramenta Agent só aceita apelido); para ele cair no Sonnet 5.6, `ANTHROPIC_DEFAULT_SONNET_MODEL=claude-sonnet-5-6` no `env` do `~/.claude/settings.json`. Sem isso, essas rodadas usam o Sonnet que o apelido aponta na versão instalada.
+
 | Agente | Quem roda | Por quê |
 | --- | --- | --- |
 | `plan-task`, `code-reviewer` na primeira leitura (rodada 1, passagem 1 da final, `r1` de recorte) | Claude **Opus** | julgamento; o review por outro modelo pega o que o autor (Grok) não pega |
 | `code-reviewer` da segunda rodada em diante (rodadas 2 e 3, passagem 2, `r2`, revisão de escalação) | Claude **Sonnet** | só confere se os fixes resolveram, pelo delta; o orquestrador passa `model: "sonnet"` na chamada, por cima do frontmatter |
-| `pipeline` | Claude **Sonnet** | só confere, dispara ondas e espera; a sessão inteira relê o contexto a cada chamada, então o modelo dela pesa muito. Para voltar ao Opus: `model: opus` no frontmatter de `agents/pipeline-agent.md` |
+| `pipeline` | Claude **Sonnet** | só confere, dispara ondas e espera; a sessão inteira relê o contexto a cada chamada, então o modelo dela pesa muito. Para voltar ao Opus: `model: claude-opus-5-6` no frontmatter de `agents/pipeline-agent.md` |
 | `graduation`, `pr`, `mockup`, `visual-check` | Claude **Sonnet** | a graduação conduz o review e os fixes; o `pr` faz push e PR com a permissão do dev (`SendMessage` + hook `trava-remoto`); mockup publica artefato; visual-check usa o Playwright MCP |
 | `execute-task`, `fix-task` | **Grok 4.6 pelo Kilo Code** (`kilo`) → reserva `agy` → reserva Claude Sonnet | volume de código; o Grok é da empresa e não tem cota |
 | `pre-review` (novo) | **Grok 4.6 pelo Kilo Code** → reserva `agy`; sem Claude (sem reserva, pula) | na graduação, antes da rodada 1 do Opus: revisa o diff e corrige só o óbvio, com limite de voltas (`pre_review.voltas_max`, hoje 2) |

@@ -1,6 +1,6 @@
 ---
 name: pr-agent
-model: sonnet
+model: claude-sonnet-5-6
 description: >
   Etapa 2 da graduação: leva uma WI "pronta para PR" (deixada assim pelo
   graduation-agent) até o PR para a master com a esteira verde. Prepara a

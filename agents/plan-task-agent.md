@@ -1,6 +1,6 @@
 ---
 name: plan-task-agent
-model: opus
+model: claude-opus-5-6
 description: >
   Preparo completo de uma WI para execução: master em dia, branch, mockup
   (quando a WI mexe em tela, montado pelo subagente mockup-agent) com

@@ -1,6 +1,6 @@
 ---
 name: pipeline-agent
-model: sonnet
+model: claude-sonnet-5-6
 description: >
   Executor do pipeline de uma WI já preparada pelo plan-task-agent: confere
   a entrega do preparo (plano aprovado e commitado, preflight.md, ondas.md),

@@ -1,6 +1,6 @@
 ---
 name: graduation-agent
-model: sonnet
+model: claude-sonnet-5-6
 description: >
   Etapa 1 da graduação de uma WI implementada, até ela ficar pronta para PR.
   Roda o pré-review no Grok 4.6 (corrige o óbvio, com limite de voltas);

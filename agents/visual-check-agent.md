@@ -1,6 +1,6 @@
 ---
 name: visual-check-agent
-model: sonnet
+model: claude-sonnet-5-6
 description: >
   Confere no navegador (Playwright MCP, headless) se a tela implementada
   está fiel ao mockup aprovado da WI, usando a skill /harness:verify-visual,
