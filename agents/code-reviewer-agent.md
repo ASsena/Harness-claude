@@ -8,7 +8,9 @@ description: >
   achados por severidade e produz o relatório. Também confere os fixes e faz
   a revisão final às cegas antes do push. O número da rodada, o modo, a
   baseline e o controle do ciclo são do orquestrador (graduation-agent ou pr-agent). Use
-  quando o dev pedir para revisar uma implementação.
+  quando o dev pedir para revisar uma implementação. Roda em Opus na primeira
+  leitura; o orquestrador passa `model: "sonnet"` quando é só conferência de
+  fix (da segunda rodada em diante).
 disallowedTools: Edit, NotebookEdit, Agent
 ---
 

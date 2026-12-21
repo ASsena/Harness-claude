@@ -114,7 +114,7 @@ Itens `do dev` (revisores, comentários) e `manual` (build que alguém precisa e
    | **Incerta** | nenhuma das anteriores | reproduz localmente: código da WI; senão, escalação `esteira` |
 
 2. **Fix** (`correcao.md`; saída `fix-C<n>-g<k>.md`): o agente reproduz antes de corrigir, com o mesmo comando ou `--filter` nos testes que falharam. Não reproduz: escalação `esteira`. `Write`/`Edit` negado em `platform/**` (o dev restaurou a trava): escalação `fix` pedindo para liberar; nunca contorne.
-3. **Revisão** em recorte: `review-C<n>-r1.md`, baseline `sha_push`. Com 🔴/🟡: fix e `r2`; ainda com 🔴/🟡, escalação `correcao`.
+3. **Revisão** em recorte: `review-C<n>-r1.md`, baseline `sha_push`. Com 🔴/🟡: fix e `r2` (com `model: "sonnet"` na chamada do Agent); ainda com 🔴/🟡, escalação `correcao`.
 4. **Compilação** e **commit** `fix(esteira): <resumo> (wi-<id>, C<n>)`.
 5. **Pedido** (passo 1, itens 1 e 4, com `--pr`), push e passo 3 com `C<n+1>`.
 

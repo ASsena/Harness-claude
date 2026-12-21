@@ -63,7 +63,8 @@ Toda pergunta que chega ao dev, em qualquer etapa, segue `referencias/perguntas.
 
 | Agente | Quem roda | Por quê |
 | --- | --- | --- |
-| `plan-task`, `code-reviewer` | Claude **Opus** | julgamento; o review por outro modelo pega o que o autor (Grok) não pega |
+| `plan-task`, `code-reviewer` na primeira leitura (rodada 1, passagem 1 da final, `r1` de recorte) | Claude **Opus** | julgamento; o review por outro modelo pega o que o autor (Grok) não pega |
+| `code-reviewer` da segunda rodada em diante (rodadas 2 e 3, passagem 2, `r2`, revisão de escalação) | Claude **Sonnet** | só confere se os fixes resolveram, pelo delta; o orquestrador passa `model: "sonnet"` na chamada, por cima do frontmatter |
 | `pipeline` | Claude **Sonnet** | só confere, dispara ondas e espera; a sessão inteira relê o contexto a cada chamada, então o modelo dela pesa muito. Para voltar ao Opus: `model: opus` no frontmatter de `agents/pipeline-agent.md` |
 | `graduation`, `pr`, `mockup`, `visual-check` | Claude **Sonnet** | a graduação conduz o review e os fixes; o `pr` faz push e PR com a permissão do dev (`SendMessage` + hook `trava-remoto`); mockup publica artefato; visual-check usa o Playwright MCP |
 | `execute-task`, `fix-task` | **Grok 4.6 pelo Kilo Code** (`kilo`) → reserva `agy` → reserva Claude Sonnet | volume de código; o Grok é da empresa e não tem cota |

@@ -41,7 +41,7 @@ Vale para o `graduation-agent` e o `pr-agent`. Você é subagente: não pergunta
 Com `Decisão do dev: …` gravada sob cada pergunta, leia o arquivo, abra a fase `escalacao-E<n>` e aplique:
 
 - **Aceitar como dívida, descartar, deixar como está, virar WI:** sai do ciclo e entra no relatório final, com o ID.
-- **Corrigir, mudar a decisão ou mudar agora:** foto `antes-fix-E<n>`, `harness:fix-task-agent` com `escalacao-E<n>.md` e os IDs (`fix-E<n>-g<k>.md`; ver `correcao.md`), compilação e **uma** revisão `review-E<n>.md` sobre `delta-E<n>.diff` (não consome rodada). Ainda com 🔴/🟡 nos mesmos itens: nova escalação. Decisão do plano mudada entra no relatório como "decisão alterada na E<n>"; o plano não é editado.
+- **Corrigir, mudar a decisão ou mudar agora:** foto `antes-fix-E<n>`, `harness:fix-task-agent` com `escalacao-E<n>.md` e os IDs (`fix-E<n>-g<k>.md`; ver `correcao.md`), compilação e **uma** revisão `review-E<n>.md` (com `model: "sonnet"` na chamada do Agent) sobre `delta-E<n>.diff` (não consome rodada). Ainda com 🔴/🟡 nos mesmos itens: nova escalação. Decisão do plano mudada entra no relatório como "decisão alterada na E<n>"; o plano não é editado.
 - **Correção extra da esteira:** passo 4 do `pr-agent` com `C<n+1>`. **Retomar o acompanhamento:** passo 3 com o mesmo `C<n>`.
 - **Itens não verificados:** relatório final, com o motivo.
 - **Parar:** `git merge --abort` se houver merge em andamento, derrube os servidores de `visual-servidores.md`, não commite nem empurre nada novo e devolva o estado atual. PR já aberto fica aberto.

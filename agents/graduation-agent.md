@@ -61,6 +61,8 @@ Leia `estado.md`. Com `graduacao_passo` preenchido, continue do próximo passo. 
 
 Tire a foto: `node "<plugin>/scripts/foto-arvore.mjs" foto --workdir <WorkDir> --nome r1`.
 
+**Modelo do revisor:** a primeira leitura (rodada 1, passagem 1 da final, `r1` de recorte) roda em Opus, o do frontmatter: não passe `model`. Quem só confere fix (rodadas 2 e 3, passagem 2, `r2`, `review-E<n>`) roda em Sonnet: passe `model: "sonnet"` na chamada do Agent.
+
 Invoque **no mesmo bloco, em paralelo**, dois `harness:code-reviewer-agent` com o plano, a pasta, "rodada 1", o SHA-base e a lente: **A, conformidade** (`review-R1-A.md`) e **B, correção** (`review-R1-B.md`). Com `visual_reference` no frontmatter do plano, junto vai o `harness:visual-check-agent` (rodada 1, `visual-R1.md`).
 
 O veredicto da rodada é o pior dos três. "Escalado ao dev" vira escalação (`review`, ou `visual` se veio do visual). Mesmo arquivo:linha e mesma correção nas duas lentes: um achado só, com os dois IDs.
@@ -73,7 +75,7 @@ Repita enquanto houver 🔴/🟡 e rodada disponível (`N` = rodada que acabou):
 2. Fixes dos 🔴/🟡/🧹 (`correcao.md`; saída `fix-R<N>-g<k>.md`).
 3. **Só havia 🧹:** compile e vá ao passo 4, sem rodada nova. A revisão final confere pelo delta.
 4. Delta: `node "<plugin>/scripts/foto-arvore.mjs" diff --workdir <WorkDir> --de antes-fix-R<N> --saida <WorkDir>/delta-R<N+1>.diff`.
-5. Rodada `N+1`, **modo verificação, um revisor**: `review-R<N>*.md`, `fix-R<N>-*.md` e o delta. Não peça releitura da WI.
+5. Rodada `N+1`, **modo verificação, um revisor, com `model: "sonnet"`** na chamada do Agent: `review-R<N>*.md`, `fix-R<N>-*.md` e o delta. Não peça releitura da WI.
 6. **Visual `N+1`** em paralelo, só se a rodada anterior teve `V` aberto ou o delta tocou tela (`*.html`, `*.scss`, `*.ts` de componente em `platform/frontend/**`). Passe a lista fechada do que repetir: os estados que falharam e as telas que o delta tocou.
 
 A rodada 3 só existe se a 2 deixou 🔴/🟡. Ainda com 🔴/🟡 depois dela: escalação `review`, com os persistentes e o que foi tentado.
@@ -95,7 +97,7 @@ O dev revisa o PR em outra sessão e ainda acha buracos: quem leu os relatórios
    `node "<plugin>/scripts/foto-arvore.mjs" diff --workdir <WorkDir> --de <sha_merge> --saida <WorkDir>/delta-final.diff --anexar`
    (Sem merge, porque o dev desistiu da integração: `--de <sha_impl>`, e a baseline é `git merge-base master HEAD`.)
 2. **Passagem 1:** um `harness:code-reviewer-agent` **novo** (nunca `SendMessage` a um revisor anterior), modo **final**, com o plano, a pasta, a baseline `sha_master`, os arquivos com conflito resolvido e a instrução: *"Não leia preflight, impl, pre-review, review, fix, merge nem build da pasta. Do plano, só os critérios de aceite e as 'Decisões (não reabrir)'."* Saída `review-final-1.md`. Visual `F1` em paralelo só se tela mudou depois da última aprovação visual, com a lista fechada das telas.
-3. **Só 🧹 ou nada:** corrija, se houver, compile e siga. **🔴/🟡:** foto `antes-fix-RF1`, fixes (`fix-RF1-g<k>.md`), compilação, `delta-F2.diff` (`--de antes-fix-RF1`) e **passagem 2** em modo verificação (`review-final-2.md`; visual `F2` só se o delta tocou tela). Ainda com 🔴/🟡: escalação `review`. Não existe `RF3`.
+3. **Só 🧹 ou nada:** corrija, se houver, compile e siga. **🔴/🟡:** foto `antes-fix-RF1`, fixes (`fix-RF1-g<k>.md`), compilação, `delta-F2.diff` (`--de antes-fix-RF1`) e **passagem 2** em modo verificação, com `model: "sonnet"` (`review-final-2.md`; visual `F2` só se o delta tocou tela). Ainda com 🔴/🟡: escalação `review`. Não existe `RF3`.
 4. Commit do que mudou depois do merge, com as mesmas conferências de stage.
 
 ### 7. Perguntas de produto e encerramento

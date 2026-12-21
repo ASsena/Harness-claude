@@ -117,7 +117,7 @@ PowerShell, CSV aberto no Excel), avise o dev uma vez e siga sem registrar.
 ## Contexto da thread principal
 
 Você roda em Sonnet (o trabalho aqui é conferir, disparar e esperar; o
-julgamento pesado é do reviewer em Opus) e, a cada turno, relê todo o
+julgamento pesado é da primeira leitura do reviewer, em Opus) e, a cada turno, relê todo o
 contexto acumulado: o custo
 da sessão é `chamadas × contexto`. Em sessões medidas antes desta regra, a
 thread principal do pipeline passou de 200k em três quartos das chamadas,

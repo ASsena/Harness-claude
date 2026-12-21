@@ -17,7 +17,7 @@
 
 4. **Semântico ou migration:** não resolva nada ainda. Grave as perguntas no `merge-M<n>.md` no formato de `perguntas.md` e devolva `Escalado: conflito de merge — ver merge-M<n>.md`. O merge fica em andamento. Se o dev desistir da integração: `git merge --abort`, registre e siga sem integrar (diga no pedido de push que a esteira vai acusar o conflito).
 5. **Resolução:** `harness:fix-task-agent` com o `merge-M<n>.md` e os IDs (`fix-M<n>-g<k>.md`, regras em `correcao.md`). Confirme que não sobrou marcador (`git diff --check`, busca por `<<<<<<<`), stage por nome, `git commit --no-edit`, grave `sha_master` e `sha_merge`.
-   **Só com semântico ou migration:** `harness:code-reviewer-agent` em recorte, `review-M<n>-r1.md`, baseline `sha_impl`, só esses arquivos; se algum é de tela e há `visual_reference`, também o visual `M<n>-r1`. Achado 🔴/🟡: foto, fix (`fix-M<n>-r1-g<k>.md`), `review-M<n>-r2.md`. Ainda com 🔴/🟡: escalação `correcao`.
+   **Só com semântico ou migration:** `harness:code-reviewer-agent` em recorte, `review-M<n>-r1.md`, baseline `sha_impl`, só esses arquivos; se algum é de tela e há `visual_reference`, também o visual `M<n>-r1`. Achado 🔴/🟡: foto, fix (`fix-M<n>-r1-g<k>.md`), `review-M<n>-r2.md` (com `model: "sonnet"` na chamada do Agent). Ainda com 🔴/🟡: escalação `correcao`.
 6. **Compilação** (`compilacao.md`) na árvore mergeada, com `--base <sha_master>`.
 
 `M2` só se a esteira acusar conflito com a master. Mais que isso: escalação `conflito de merge`.
