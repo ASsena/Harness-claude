@@ -49,6 +49,12 @@ test('graduation nunca roda fora do Claude (faz push e PR com permissão)', () =
   assert.deepEqual(resolver('graduation', { config: novo, env: {} }).reservas, [{ backend: 'claude' }]);
 });
 
+test('pr nunca roda fora do Claude (só ele altera o remoto, com permissão)', () => {
+  const cfg = { agentes: { pr: { backends: ['kilo', 'claude'] } } };
+  assert.equal(resolver('pr', { config: cfg, env: {} }).backend, 'claude');
+  assert.equal(resolver('pr', { config: cfg, env: { HARNESS_BACKEND_PR: 'agy' } }).backend, 'claude');
+});
+
 test('lista de reserva com modelos por backend', () => {
   const r = resolver('execute-task', { config: novo, env: {} });
   assert.equal(r.backend, 'grok');

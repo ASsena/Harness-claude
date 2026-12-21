@@ -19,23 +19,29 @@ Transforma um Work Item em **plano executável pelo Cursor**. Entra um número; 
 
 Org `confitecDevOps`, projeto `brixbroker`.
 
-**Caminho preferencial (MCP `azure-devops`):**
+**A WI vai para arquivo, e você lê o resumo.** O JSON cru (metadados, HTML, dezenas de links) não entra na conversa. `<pasta>` = `tmp/pipeline/wi-<ID>` dentro do `plan-task-agent`; avulsa, o scratchpad da sessão. O `az` já está logado e não precisa da extensão `azure-devops` (ela **não** está instalada; `az boards` não funciona aqui):
+
+```bash
+az rest --resource 499b84ac-1321-427f-aa17-267ca6975798 --method get \
+  --url 'https://dev.azure.com/confitecDevOps/brixbroker/_apis/wit/workitems/<ID>?$expand=all&api-version=7.1' \
+  --output-file "<pasta>/wi.json"
+az rest --resource 499b84ac-1321-427f-aa17-267ca6975798 --method get \
+  --url 'https://dev.azure.com/confitecDevOps/brixbroker/_apis/wit/workItems/<ID>/comments?api-version=7.1-preview.4' \
+  --output-file "<pasta>/wi-comentarios.json"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/resumir-wi.mjs" --wi "<pasta>/wi.json" --comentarios "<pasta>/wi-comentarios.json" --out "<pasta>/wi-resumo.md"
+```
+
+Leia o `wi-resumo.md` **inteiro**: ele traz a descrição, os critérios e os comentários sem corte. Faltou um campo, procure-o no `wi.json` com `grep`.
+
+**Use sempre `--output-file`.** Redirecionar o stdout do `az` (`> arquivo`) perde os acentos — o console sai em cp1252 e o `az` descarta os caracteres ("recém" vira "recm"). Comprovado nos dois modos. Anexo: `--url '<url do relation>?fileName=<nome>' --output-file <destino>`; acrescente o caminho local no `wi-resumo.md`.
+
+**Sem `az` (MCP `azure-devops`)** — grave você o `wi-resumo.md` com o que leu:
 
 - `wit_work_item` com `action: "get"`, `id`, `project: "brixbroker"`, `expand: "All"` — traz campos **e** `relations` (anexos e links).
 - `wit_work_item` com `action: "list_comments"`, `workItemId` — comentários.
 - `wit_work_item_attachment` com `attachmentId`, `fileName` e, para binário, `savePath` — **só caminho relativo** (o servidor rejeita absoluto e `..`), resolvido a partir do cwd do servidor MCP. Sem `savePath`, texto volta como texto e imagem volta como recurso visualizável.
 
-**Fallback verificado (MCP fora do ar — acontece):** `az` já está logado e não precisa da extensão `azure-devops` (ela **não** está instalada; `az boards` não funciona aqui). Use `az rest` com o resource do Azure DevOps:
-
-```bash
-az rest --resource 499b84ac-1321-427f-aa17-267ca6975798 --method get \
-  --url 'https://dev.azure.com/confitecDevOps/brixbroker/_apis/wit/workitems/<ID>?$expand=all&api-version=7.1' \
-  --output-file "<scratchpad>/wi<ID>.json"
-```
-
-**Use sempre `--output-file`.** Redirecionar o stdout do `az` (`> arquivo`) perde os acentos — o console sai em cp1252 e o `az` descarta os caracteres ("recém" vira "recm"). Comprovado nos dois modos. Comentários: mesmo comando com `/_apis/wit/workItems/<ID>/comments?api-version=7.1-preview.4`. Anexo: `--url '<url do relation>?fileName=<nome>' --output-file <destino>`.
-
-Anexos baixados vão para o **scratchpad da sessão**, nunca para dentro do repo.
+Anexos baixados vão para `<pasta>` (`tmp/` é ignorada pelo Git), nunca para uma pasta versionada.
 
 **O que ler, além da descrição:**
 
@@ -74,6 +80,16 @@ Antes de desenhar qualquer fatia, percorra a hierarquia do `CLAUDE.md` §3 pelas
 - **Release corrente**: `docs/roadmap/release-map.md` e o `scope.md`. Se a WI pedir algo de release futura, isso é congelamento (`CLAUDE.md` §2, T93) — leve ao dev, não planeje por cima.
 - **Vocabulário canônico** antes de nomear qualquer coisa (`CLAUDE.md` §5): Lead × Contact × Opportunity × Customer, papéis × unidades de venda, Ticket × Ação.
 
+**Registre em `regras-wi.md`** (`tmp/pipeline/wi-<id>/`; avulsa, no scratchpad) à medida que lê, para não reabrir os documentos depois. Procure a seção pelo título (`grep -n '^#'`) e leia só ela. Uma linha por regra que muda o que será feito nesta WI:
+
+```markdown
+| Regra | O que exige nesta WI | Fonte |
+|---|---|---|
+| ADR-0011 §2 | select só por `broker-select`; nada de Material direto na feature | docs/adr/0011-….md |
+```
+
+O arquivo é um índice, não a fonte: na dúvida, ou para citar no plano, abra o documento na seção indicada.
+
 **Se o pedido conflitar com um ADR vigente**, pare e aplique a skill `harness:domain-modeling` — o conflito vira emenda a ADR, ADR novo ou corte de escopo, e a escolha é do dev. Nunca vire ressalva dentro do plano.
 
 ---
@@ -89,6 +105,7 @@ Se a WI mexe em tela (critérios no §1 da skill `mockup-task`): **dentro do `pl
 Qualquer ponto em que a certeza fique abaixo de **95%** trava a gravação do plano. Disciplina da skill `harness:grilling`, igual ao `/spec-task` §0:
 
 - **Uma pergunta por vez.** Espere a resposta antes da próxima.
+- **Pergunta para o dono do produto, não para quem implementa.** Siga `${CLAUDE_PLUGIN_ROOT}/referencias/perguntas.md`: contexto antes (o que a tela faz hoje, o que a WI não diz), linguagem de quem usa o sistema, o efeito de cada opção.
 - **Sempre com recomendação.** Traga sua resposta sugerida e o porquê; o dev decide, mas não parte do zero.
 - **Fato é seu trabalho, decisão é do dev.** "Esse campo já existe?", "esse guard já está implementado?", "essa rule proíbe isso?" — vá ao código, à rule, ao ADR e descubra. Só sobe ao dev o que é escolha genuína: trade-off, prioridade, corte de escopo, conflito com decisão anterior.
 - **Percorra a árvore de dependências.** Não pule para uma decisão que depende de resposta ainda aberta.

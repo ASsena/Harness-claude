@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { conferirLista, conferirPasta } from './estados-mockup.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (k) => { const i = argv.indexOf(`--${k}`); return i !== -1 ? argv[i + 1] : undefined; };
@@ -76,6 +77,22 @@ if (visualRef) {
   if (/^aprovado/i.test(estado.portao_mockup || '')) ok('portão do mockup', estado.portao_mockup);
   else falha('portão do mockup', 'o plano tem visual_reference, mas o estado.md não registra a aprovação do mockup.');
 }
+
+// 2a. Estados do mockup: a pasta local pode não existir noutra máquina; mockup antigo não tem estados.json.
+if (visualRef) {
+  const local = (planoTxt.match(/^visual_local\s*:\s*["']?([^"'\r\n#]+?)["']?\s*(?:#.*)?$/m) || [])[1];
+  const pasta = local && path.dirname(local);
+  if (!pasta || !fs.existsSync(path.join(pasta, 'estados.json'))) info('estados do mockup', 'sem estados.json local (mockup antigo ou de outra máquina) — não conferido.');
+  else {
+    try {
+      const lista = JSON.parse(readText(path.join(pasta, 'estados.json')));
+      const naLista = conferirLista(lista);
+      const p = naLista.length ? naLista : conferirPasta(pasta, lista);
+      if (p.length) falha('estados do mockup', p.join('; ')); else ok('estados do mockup', 'completo');
+    } catch (e) { falha('estados do mockup', `estados.json: ${e.message}`); }
+  }
+}
+if (estadoTxt !== null && !fs.existsSync(path.join(workdir, 'regras-wi.md'))) info('regras-wi.md', 'não existe — preparo anterior a esta versão, ou regras não registradas.');
 
 // 3. Branch
 const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).out;

@@ -36,6 +36,11 @@ poder perguntar força chute abaixo dos 95%.
 | `revalidar wi-<id>` | revalidação (a branch andou depois do preparo) | passo 4 |
 | `adicionar fatia wi-<id>: <demanda>` (ou "nova fatia", "faltou uma fatia" numa WI já executada) | fatia adicional | seção **Modo fatia adicional** |
 
+**Toda pergunta ao dev**, neste e em qualquer passo, segue
+`${CLAUDE_PLUGIN_ROOT}/referencias/perguntas.md`: leia o arquivo antes da
+primeira. Contexto primeiro, linguagem de quem usa o sistema, o efeito de cada
+opção no produto e uma recomendação. Quem responde não está implementando.
+
 Pedido ambíguo (ex.: só o número de uma WI que já tem plano na branch):
 pergunte com `AskUserQuestion` qual modo, com recomendação.
 
@@ -47,6 +52,8 @@ Tudo em `tmp/pipeline/wi-<id>/` (ignorada pelo git, só nesta máquina):
 |---|---|
 | `estado.md` | cabeçalho em linhas `chave: valor` (formato abaixo), seguido do registro dos portões e do histórico de passos |
 | `preflight.md` | `SHA-base` (o mesmo do manifesto do plano), `HEAD` do fim do preparo, `git status --porcelain`, caminho do plano, matriz final (Código, Spec, Execução) sem 🔴/🟡, correções feitas no plano |
+| `wi-resumo.md` | a WI em texto: descrição, critérios de aceite, comentários, anexos e itens ligados |
+| `regras-wi.md` | as regras do repo que valem para esta WI, uma por linha: o que ela exige aqui, e o arquivo com a seção (`plan-task` §3) |
 | `ondas.md` | as ondas aprovadas no portão do plano: fatias de cada onda, quais rodam em paralelo e o motivo de cada dependência |
 
 Cabeçalho do `estado.md` — o `pipeline-agent` confere estas linhas com
@@ -96,9 +103,19 @@ o contexto mediano da thread principal ficou entre 280k e 365k, com picos de
 - **Trabalho mecânico vai para subagente.** O mockup roda no
   `harness:mockup-agent` (passo 3.1). Aqui fica o que pede julgamento: o
   plano, as perguntas ao dev, os portões.
-- **Saída grande vai para arquivo, e você lê a fatia.** Log, `git diff`, saída
-  de script: redirecione e use `head`/`grep` no arquivo. Nada de log inteiro
-  no contexto.
+- **Saída grande vai para arquivo, e só o resumo entra na conversa.** Vale para
+  WI, ADR, rule, log, `git diff` e saída de script:
+  - comando que pode passar de 80 linhas: `<comando> > tmp/pipeline/wi-<id>/saida/<nome>.txt 2>&1; tail -20 <arquivo>`,
+    e depois `grep -n` ou `sed -n 'a,bp'` no trecho que interessa;
+  - busca no código: primeiro só os nomes (`git grep -l`), depois o trecho
+    com `-n` e limite (`| head -40`);
+  - arquivo com mais de 300 linhas: `grep -n` pelos títulos ou símbolos e
+    `Read` com `offset`/`limit`;
+  - `git diff`: `--stat` primeiro, o conteúdo só dos arquivos que importam;
+  - o que você concluiu da leitura vai para `regras-wi.md` ou `estado.md`,
+    para não precisar ler de novo.
+  Ler um trecho a mais é barato; deixar de ler o que decide o plano não é. Na
+  dúvida sobre um critério de aceite ou uma regra, abra a fonte.
 - **Imagem, só por exceção.** Não abra PNG nem captura nesta thread; o dev
   revisa o mockup no artefato.
 - **Não releia o que já leu.** Para editar o plano, use `Edit` direto: o
@@ -187,10 +204,9 @@ leituras de arquivos do mockup e 58 chamadas ao `capturar-tela.mjs` na thread
 principal) e não servem para escrever o plano. Você não carrega a skill
 `harness:mockup-task` aqui.
 
-1. Grave `tmp/pipeline/wi-<id>/wi-resumo.md` com o que você já leu da WI no
-   `plan-task` §1: título, descrição, critérios de aceite, comentários que
-   importam para a tela e os caminhos dos anexos. É a entrada do subagente —
-   ele não relê a WI.
+1. Confira que `tmp/pipeline/wi-<id>/wi-resumo.md` (gerado no `plan-task`
+   §1) tem os caminhos locais dos anexos e o que o dev já decidiu. É a entrada
+   do subagente — ele não relê a WI.
 2. Abra a fase `mockup` e invoque o `harness:mockup-agent` com: id da WI,
    pasta de trabalho, modo `montar` e a regra da trava (nada em
    `platform/**`; `.claude/settings.json` nunca entra em stage).
@@ -200,7 +216,8 @@ principal) e não servem para escrever o plano. Você não carrega a skill
    - `status: sem mudança visual` → siga para o plano sem mockup
      (`portao_mockup: n/a`).
    - `status: pendências` → leve cada `P<n>` ao dev com `AskUserQuestion`,
-     uma por vez, com a recomendação que está no arquivo. Grave a resposta
+     uma por vez, com o contexto e a recomendação que estão no arquivo;
+     reescreva o que ainda estiver em jargão. Grave a resposta
      logo abaixo da pendência (`Decisão do dev: …`) e retome o **mesmo**
      agente com `SendMessage` ("decisões gravadas no `mockup.md`; modo
      `retomar`"). Sem `SendMessage`, faça uma invocação nova em modo
@@ -209,13 +226,17 @@ principal) e não servem para escrever o plano. Você não carrega a skill
      com o `file_path` e o `files` que ele deixou em `## Ajustes`, e grave a
      URL no `mockup.md`.
    - `status: escalado` → leve o motivo ao dev.
-4. Com `status: pronto`, feche a fase `mockup` e passe ao portão.
+4. Com `status: pronto`, rode
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/estados-mockup.mjs" conferir --pasta "<pasta original/ do visual_local>"`.
+   Linha `FALTA` volta para o agente (modo `ajustar`), sem passar pelo dev.
+   Completo: feche a fase `mockup` e passe ao portão.
 
 **Portão do mockup.** Este é **o** portão do mockup (o §5 da skill e o §3a
 do `plan-task` apontam para ele — não pergunte duas vezes). **Pare** e
 pergunte ao dev com `AskUserQuestion`, mostrando antes, a partir do
-`mockup.md`: link do artefato (é o único mockup — o dev revisa ali),
-percentual de fidelidade, tabela de peças (reaproveitado × novo),
+`mockup.md`: link do artefato (é o único mockup — o dev revisa ali, trocando
+de estado no canto inferior direito), **a matriz de `## Estados` inteira**
+(cada tela e estado com o link, e o motivo dos que não se aplicam), percentual de fidelidade, tabela de peças (reaproveitado × novo),
 divergências com o print anexado e as pendências marcadas `provisório`.
 
 Opções: **Aprovar mockup** · **Ajustar** · **Cancelar**.
@@ -291,8 +312,9 @@ arquivos e o projeto de teste de cada fatia ao lado do nome — é o que o
 ### 6. Portão do plano
 
 Com plano, pré-análise e ondas prontos, **pare** e pergunte ao dev com
-`AskUserQuestion`, mostrando antes, curto: caminho do plano, fatias em
-ordem, as ondas (e o porquê de cada dependência), decisões fechadas, o que
+`AskUserQuestion`, mostrando antes, curto: **o que o usuário do sistema passa a
+ver ou poder fazer**, caminho do plano, fatias em ordem (o que cada uma
+entrega, não os arquivos), as ondas (e o porquê de cada dependência), decisões fechadas, o que
 ficou fora do escopo, correções que a pré-análise fez no plano e o gate
 previsto (no pipeline ele é informativo: quem prova a entrega é a esteira
 do PR).
@@ -407,7 +429,9 @@ Carregue `harness:plan-task`, mas **acrescente uma fatia**, não reescreva:
   fatia (passo 7, commit 2).
 - Mexe em tela? `harness:mockup-agent` só para a parte nova, republicando
   o artefato existente da WI (passo 3.1, com o portão). O `mockup.md` e o
-  `wi-resumo.md` ficam na pasta da fatia.
+  `wi-resumo.md` ficam na pasta da fatia. O `estados.json` continua com
+  todas as telas da WI: acrescente as novas.
+- Atualize `regras-wi.md` da pasta da fatia só com as regras das áreas novas.
 - Altera comportamento de uma fatia já entregue? Diga isso no portão.
 
 ### A.4 Pré-análise, ondas e portão

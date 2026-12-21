@@ -43,17 +43,19 @@ Tudo fica com o prefixo do plugin:
 | Conferir a tela contra o mockup | roda na graduação quando o plano tem `visual_reference`; avulso: `/harness:verify-visual <plano>` |
 | Apoio (carregadas pelas outras) | `harness:plan-for-cursor` (régua do plano), `harness:grilling` (perguntas uma por vez), `harness:domain-modeling` (vocabulário e ADR) |
 | Skills avulsas | `/harness:spec-task`, `/harness:audit-task`, `/harness:revise`, `/harness:execute-implement`… |
-| Subagentes | `harness:mockup-agent`, `harness:execute-task-agent`, `harness:graduation-agent`, `harness:code-reviewer-agent`, `harness:fix-task-agent`, `harness:visual-check-agent` |
+| Subagentes | `harness:mockup-agent`, `harness:execute-task-agent`, `harness:graduation-agent`, `harness:pr-agent`, `harness:code-reviewer-agent`, `harness:fix-task-agent`, `harness:visual-check-agent` |
 | Agentes externos (Grok/Antigravity) | `node scripts/rodar-agente.mjs --agente <execute-task\|fix-task\|pre-review\|mockup> …` — o pipeline e a graduação chamam sozinhos |
 
 ## Preparo × execução
 
 O ciclo de uma WI roda em **duas sessões**:
 
-1. **Preparo** (`plan-task-agent`): master em dia, branch, mockup + portão, plano, pré-análise, grafo de ondas + portão do plano, commit do plano. Entrega em `tmp/pipeline/wi-<id>/`: `estado.md` (`pronto para execução`), `preflight.md`, `ondas.md`.
-2. **Execução** (`pipeline-agent`): confere a entrega com `scripts/conferir-entrega.mjs` (estado, portões registrados, plano intacto, SHA-base coerente, `HEAD` igual ao do preparo), confere se a trava de `platform/**` está liberada, implementa por ondas e chama o `graduation-agent`, que leva a WI até um PR para a master com a esteira verde (seção **Graduação**). Não planeja, não faz mockup, não edita o plano — se achar 🔴/🟡 no plano, para e pede `revalidar wi-<id>` no preparo.
+1. **Preparo** (`plan-task-agent`): master em dia, branch, mockup + portão, plano, pré-análise, grafo de ondas + portão do plano, commit do plano. Entrega em `tmp/pipeline/wi-<id>/`: `estado.md` (`pronto para execução`), `preflight.md`, `ondas.md`, `wi-resumo.md` (a WI em texto) e `regras-wi.md` (as regras do repositório que valem para ela).
+2. **Execução** (`pipeline-agent`): confere a entrega com `scripts/conferir-entrega.mjs` (estado, portões registrados, plano intacto, SHA-base coerente, `HEAD` igual ao do preparo), confere se a trava de `platform/**` está liberada, implementa por ondas e chama, em sequência, o `graduation-agent` (review até "pronta para PR") e o `pr-agent` (push, PR e esteira verde; seção **Graduação**). Não planeja, não faz mockup, não edita o plano — se achar 🔴/🟡 no plano, para e pede `revalidar wi-<id>` no preparo.
 
 O preparo faz **dois commits**: insumos (spec criada ou alterada) e depois o plano. O SHA-base do manifesto é o `HEAD` entre os dois — o único commit entre ele e a execução é o do plano, só em `.cursor/plans/**`.
+
+Toda pergunta que chega ao dev, em qualquer etapa, segue `referencias/perguntas.md`: contexto primeiro, linguagem de quem usa o sistema, o efeito de cada opção no produto e uma recomendação. IDs, arquivos e termos de código ficam como detalhe no fim.
 
 ## Modelos: Claude planeja e revisa, Grok 4.6 (pelo Kilo Code) implementa e corrige
 
@@ -61,9 +63,10 @@ O preparo faz **dois commits**: insumos (spec criada ou alterada) e depois o pla
 
 | Agente | Quem roda | Por quê |
 | --- | --- | --- |
-| `plan-task`, `code-reviewer` | Claude **Opus** | julgamento; o review por outro modelo pega o que o autor (Grok) não pega |
+| `plan-task`, `code-reviewer` na primeira leitura (rodada 1, passagem 1 da final, `r1` de recorte) | Claude **Opus** | julgamento; o review por outro modelo pega o que o autor (Grok) não pega |
+| `code-reviewer` da segunda rodada em diante (rodadas 2 e 3, passagem 2, `r2`, revisão de escalação) | Claude **Sonnet** | só confere se os fixes resolveram, pelo delta; o orquestrador passa `model: "sonnet"` na chamada, por cima do frontmatter |
 | `pipeline` | Claude **Sonnet** | só confere, dispara ondas e espera; a sessão inteira relê o contexto a cada chamada, então o modelo dela pesa muito. Para voltar ao Opus: `model: opus` no frontmatter de `agents/pipeline-agent.md` |
-| `graduation`, `mockup`, `visual-check` | Claude **Sonnet** | a graduação faz push e PR com a permissão do dev (`SendMessage` + hook `trava-remoto`); mockup publica artefato; visual-check usa o Playwright MCP |
+| `graduation`, `pr`, `mockup`, `visual-check` | Claude **Sonnet** | a graduação conduz o review e os fixes; o `pr` faz push e PR com a permissão do dev (`SendMessage` + hook `trava-remoto`); mockup publica artefato; visual-check usa o Playwright MCP |
 | `execute-task`, `fix-task` | **Grok 4.6 pelo Kilo Code** (`kilo`) → reserva `agy` → reserva Claude Sonnet | volume de código; o Grok é da empresa e não tem cota |
 | `pre-review` (novo) | **Grok 4.6 pelo Kilo Code** → reserva `agy`; sem Claude (sem reserva, pula) | na graduação, antes da rodada 1 do Opus: revisa o diff e corrige só o óbvio, com limite de voltas (`pre_review.voltas_max`, hoje 2) |
 
@@ -164,20 +167,24 @@ O `.claude/settings.json` do repositório nega `Edit`/`Write`/`NotebookEdit` em 
 - Trava ativa = nada grava em `platform/**` por nenhum meio — `Write`/`Edit`, shell ou script.
 - O preparo nunca grava em `platform/**` (o mockup é um artefato, não um import no repo), então não precisa da trava liberada. A execução confere antes da primeira onda e não começa com a trava ativa.
 - A mudança do dev em `.claude/settings.json` não conta como árvore suja e nunca entra em stage: todo commit confere `git diff --cached --name-only` antes.
-- No fim do preparo e da execução, o relatório diz se a trava ficou liberada, para o dev restaurar quando quiser. Ela não vai no push: antes de cada pedido de push o `graduation-agent` confere que `.claude/settings.json` não está em nenhum commit da branch, e o pedido diz como a trava está.
+- No fim do preparo e da execução, o relatório diz se a trava ficou liberada, para o dev restaurar quando quiser. Ela não vai no push: antes de cada pedido de push o `pr-agent` confere que `.claude/settings.json` não está em nenhum commit da branch, e o pedido diz como a trava está.
 
 Cada sessão é um run próprio no cronômetro e nos tokens; a execução começa com contexto limpo, sem precisar de `/clear`.
 
 ## Graduação: PR e esteira
 
-O `graduation-agent` **não roda o gate local** (`run-gate.ps1`): o gate é a esteira do PR, que roda tudo, sempre, sobre o merge com a master atual. O fluxo:
+São dois agentes, cada um com o próprio contexto: o **`graduation-agent`** faz os passos 1 a 4 e termina com `graduacao.md` ("Pronta para PR"); o **`pr-agent`** começa limpo, lê esse arquivo e faz os passos 5 a 8. Antes, um agente só carregava o histórico do review durante toda a espera da esteira.
+
+**Severidades do review:** 🔴 e 🟡 são defeitos; 🧹 **Limpeza** é qualidade de código (função duplicada, código sem uso, reaproveitamento) e vai para o fix junto com 🔴/🟡, sem abrir rodada nova quando só há limpeza; 🔵 **Produto** é só o que depende de uma decisão de produto do dono, e chega como pergunta.
+
+Nenhum dos dois **roda o gate local** (`run-gate.ps1`): o gate é a esteira do PR, que roda tudo, sempre, sobre o merge com a master atual. O fluxo:
 
 1. **Checagem de compilação** — build + lint + **travas de análise estática** (`check.mjs backend`, `lint:sonar`), **sem testes**, com os comandos tirados do YAML dos gates `Required` (mesma configuração). Roda antes da 1ª rodada de review, depois do merge da master e antes de todo push. Não é gate: só evita gastar uma volta da esteira com erro que um build acha em minutos. As travas eram o furo do gate antigo: o `run-gate.ps1` nunca as rodou (rule 110, caso WI 3767).
-2. **Review rodada 1 em duas lentes paralelas** — A (conformidade: Standards + Spec + estrutural) e B (correção: bugs, caminhos de erro, bordas, autorização, testes como prova) — mais a verificação visual. Rodadas 2–3 verificam os fixes.
+2. **Review rodada 1 em duas lentes paralelas** — A (conformidade: Standards + Spec + estrutural) e B (correção: bugs, caminhos de erro, bordas, autorização, testes como prova) — mais a verificação visual. Rodadas 2–3 leem só o que o fix mudou (`scripts/foto-arvore.mjs` fotografa a árvore antes do fix e gera o delta), e a verificação visual repete só os estados que falharam e as telas tocadas.
 3. **Merge da master** na branch da WI (como antes).
 4. **Revisão final às cegas** — um revisor novo, que lê só o diff do PR (`master...HEAD`), a spec e as decisões do dev, sem pré-análise, relatórios ou rodadas anteriores. É o `/review-pr` em sessão separada, antes de o código sair da máquina: os critérios dele que se aplicam antes do push (classificação estrutural, rubrica da casa, área de impacto e processo da ADR-0039, resíduo decidido, objetivo × caminho) estão na skill `execute-review`. Usa também a orientação do Code Review IA da esteira (`docs/dev/regras/code-review-ai-context.md`).
 5. **Pedido de permissão** — o agente grava `remoto-P<n>.md` (o quê, por quê, efeito, como desfazer, commits, trava, título e descrição do PR, comandos exatos) e para. O `pipeline-agent` pergunta ao dev (**Autorizar** · **Ajustar o PR** · **Não fazer agora**). Depois do "Autorizar", o hook ainda abre o diálogo em cada comando.
-6. **Push + PR para a master** — só os comandos autorizados: `git push -u origin <branch>` (nunca `--force`) e `scripts/criar-pr.mjs` (REST em Node, como manda o `CLAUDE.md` do repositório: título, descrição completa e WI num `fetch` só, conferidos lendo de volta; sem auto-complete, sem revisores). A descrição nunca é editada depois — o "Complemento IA" escreve nela. O PR fica aberto: concluir é do dev.
+6. **Push + PR para a master** — só os comandos autorizados: `git push -u origin <branch>` (nunca `--force`) e `scripts/criar-pr.mjs` (REST em Node, como manda o `CLAUDE.md` do repositório: título, descrição completa e WI num `fetch` só, conferidos lendo de volta; sem auto-complete, sem revisores). A descrição é o que o PR entrega, em poucos itens: nada de comentário sobre o processo (rodadas, achados, pendências), que vai para o dev no relatório. Ela nunca é editada depois; o "Complemento IA", que é da esteira do repositório, acrescenta a seção dele. O PR fica aberto: concluir é do dev.
 7. **Esteira** — `scripts/esteira-pr.mjs status` acompanha as políticas de build (obrigatórias e opcionais) e de status do PR para o SHA empurrado. Falhou: triagem (código da WI · trava estática · conflito com a master · vermelho também na master · infraestrutura), correção com reprodução local, revisão da correção, checagem de compilação, novo pedido de permissão, push. Nunca relança run. Máx 2 correções; depois, escalação.
 8. **Code Review IA** — com a esteira verde, um revisor faz a triagem das discussões ativas `IA-<hash>` (procede / não procede, com evidência). Procedente 🔴/🟡 vira pergunta ao dev (corrigir agora ou deixar para a revisão humana); o agente nunca responde nas discussões.
 
@@ -240,6 +247,8 @@ Economia embutida:
 - **Sessões separadas:** a execução roda numa sessão nova e lê só `estado.md`, `preflight.md`, `ondas.md` e o plano — nada do contexto do planejamento.
 - **Mockup fora da thread principal:** capturas, PNGs e a montagem do mockup rodam no `mockup-agent` (Sonnet). O `plan-task-agent` (Opus) lê só o `tmp/pipeline/wi-<id>/mockup.md` e conduz o portão. Medido antes desta mudança, na WI 3778: o mockup respondia pela maior parte das chamadas da thread principal (63 leituras de arquivos do mockup e 58 chamadas ao `capturar-tela.mjs`).
 - **Thread principal enxuta:** `plan-task-agent` e `pipeline-agent` têm uma seção "Contexto da thread principal": trabalho mecânico vai para subagente, saída grande vai para arquivo e se lê a fatia, e os portões gravam `estado.md` para permitir `/clear` + `continuar wi-<id>`.
+- **Planejamento por resumo:** `scripts/resumir-wi.mjs` transforma o JSON da WI em `wi-resumo.md`; saída longa vai para arquivo e só o trecho entra na conversa; as regras lidas viram `regras-wi.md`.
+- **Review pelo delta:** depois da rodada 1, revisor e verificação visual leem só o que mudou; a skill de review carrega só o modo em uso (`skills/execute-review/modos/`).
 - **Imagem recortada:** `capturar-tela.mjs screenshot --recorte x,y,w,h` salva só a região que a WI mudou, para conferir sem abrir a tela inteira.
 - **Captura nunca lida inteira:** o hook `guarda-leitura` bloqueia `Read` em capturas de tela; o agente usa `pecas` / `extrair` / `substituir` / `css-de` do `capturar-tela.mjs`.
 
@@ -263,6 +272,7 @@ O `mockup-task` parte da tela **renderizada** do app, não do código: `scripts/
 - Usa o Edge ou o Chrome instalados; dependências (`playwright-core`, `pngjs`, `pixelmatch`) vão para o diretório de dados do plugin na primeira execução.
 - Login: automático com o usuário de dev do realm (`capturar-tela.mjs auth --realm-json ... --usuario ...`); a sessão (inclusive `sessionStorage`) fica salva fora do repo e é renovada a cada captura. Janela para login manual só como último recurso.
 - **Um mockup só: o artefato.** A captura editada é montada em `tmp/mockup/wi-<id>-<slug>/<data>/` (fora do Git) e publicada direto como artefato do Claude — sem redesenho e sem cópia em `platform/frontend/_imports/`. Ajustes republicam o mesmo artefato. O plano aponta o artefato em `visual_reference` e a pasta local em `visual_local`; a spec carrega todos os valores verificáveis.
+- **Estados completos e seletor único.** Antes de montar, o agente escreve `estados.json`: cada tela alterada com padrão, vazio, carregando, erro, sem permissão, sucesso e os específicos da WI (ou o motivo de não se aplicar), e cada critério de aceite. `scripts/estados-mockup.mjs aplicar` põe em todas as telas o mesmo seletor, no canto inferior direito; `conferir` falha se faltar estado, se um item não abrir ou se houver tela fora da lista; `matriz` gera a tabela com link que aparece no portão. O agente não escreve seletor.
 - Publicar exige a ferramenta de artefato (app Claude ou desktop). Sem ela, o agente pergunta se você revisa o arquivo local e publica depois.
 
 ## Navegador (Playwright MCP)

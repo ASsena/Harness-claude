@@ -30,9 +30,9 @@ das decisões visuais da WI.
 
    | Rodada | Ler também | Saída | IDs |
    |---|---|---|---|
-   | `N` | se `N > 1`: `visual-R<N-1>.md` e os `fix-R<N-1>-*.md` | `visual-R<N>.md` | `V<N>-XX` |
+   | `N` | se `N > 1`: `visual-R<N-1>.md`, os `fix-R<N-1>-*.md` e a **lista fechada** do prompt (estados que falharam + telas que o fix tocou): confira só ela | `visual-R<N>.md` | `V<N>-XX` |
    | `M<n>-r<r>` (conflito resolvido em tela) | `merge-M<n>.md`, `fix-M<n>-*.md`; se `r = 2`, `visual-M<n>-r1.md` e `fix-M<n>-r1-*.md` | `visual-M<n>-r<r>.md` | `VM<n>.<r>-XX` |
-   | `F<k>` (revisão final, quando um fix tocou tela depois da última aprovação visual) | o último `visual-*.md` aprovado; se `k = 2`, `visual-F1.md` e `fix-RF1-*.md` | `visual-F<k>.md` | `VF<k>-XX` |
+   | `F<k>` (revisão final, quando um fix tocou tela depois da última aprovação visual) | o último `visual-*.md` aprovado; se `k = 2`, `visual-F1.md` e `fix-RF1-*.md`; confira só as telas listadas no prompt | `visual-F<k>.md` | `VF<k>-XX` |
 
 3. **Saída em arquivo.** Grave o relatório (e `visual-servidores.md`,
    se subiu algum servidor) na pasta de trabalho e devolva só o caminho,

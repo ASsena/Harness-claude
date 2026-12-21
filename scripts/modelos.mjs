@@ -31,8 +31,9 @@ const SEM_CLAUDE = new Set(['pre-review']);
 export const MODELOS_PADRAO = { kilo: '', grok: 'grok-4.6', agy: 'gemini-4-neon-high' };
 const ENV_MODELO = { kilo: 'HARNESS_KILO_MODEL', grok: 'HARNESS_GROK_MODEL', agy: 'HARNESS_GEMINI_MODEL' };
 
-export function lerConfig() {
-  return JSON.parse(fs.readFileSync(path.join(ROOT, 'harness.config.json'), 'utf8'));
+// HARNESS_CONFIG aponta para outro arquivo de configuração (os testes usam).
+export function lerConfig(env = process.env) {
+  return JSON.parse(fs.readFileSync(env.HARNESS_CONFIG || path.join(ROOT, 'harness.config.json'), 'utf8'));
 }
 
 export function modeloDe(backend, { agente, config, env = process.env } = {}) {

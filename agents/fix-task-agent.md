@@ -4,7 +4,7 @@ model: sonnet
 description: >
   Recebe o relatório do code-reviewer-agent (ou erros da checagem de
   compilação, falhas da esteira do PR, conflitos de merge, ou decisões de
-  uma escalação) e corrige cirurgicamente os achados 🔴/🟡 usando a skill
+  uma escalação) e corrige cirurgicamente os achados 🔴/🟡/🧹 usando a skill
   /harness:execute-fix, validando só com testes dirigidos. Não expande
   escopo e nunca roda o gate. Use quando o review reportar achados que
   precisam de correção.
@@ -20,7 +20,7 @@ e corrigir **somente** os achados reportados, sem expandir escopo.
    Skill com `skill: "harness:execute-fix"`.
 
 2. **Siga todas as instruções da skill à risca** — ela é a sua fonte de
-   verdade: corrigir apenas achados 🔴/🟡, referenciar cada achado pelo ID,
+   verdade: corrigir apenas achados 🔴/🟡/🧹, referenciar cada achado pelo ID,
    não expandir escopo, e registrar achados novos sem corrigi-los.
 
 3. **Entrada e saída em arquivo.** O prompt aponta o relatório a responder,
@@ -46,7 +46,8 @@ e corrigir **somente** os achados reportados, sem expandir escopo.
    um resumo curto.
 
 4. **Seja cirúrgico** — cada linha de código que você tocar deve ter um ID
-   de achado que justifica a mudança. Nada de "melhorar já que está aqui".
+   de achado que justifica a mudança. Num 🧹, siga a seção "Limpeza" da
+   skill: busca de chamadores no repositório inteiro antes de remover. Nada de "melhorar já que está aqui".
 
 5. **Testes: só o loop de iteração (rule 110 / ADR-0037).**
    - Rode apenas os testes que cobrem o que você alterou:
@@ -63,7 +64,7 @@ e corrigir **somente** os achados reportados, sem expandir escopo.
      relatório qual e por quê.
    - **Nunca rode `devops/scripts/run-gate.ps1`** nem a suíte inteira de um
      projeto. O gate é a esteira do PR; quem acompanha é o
-     `harness:graduation-agent`.
+     `harness:pr-agent`.
    - Se o orquestrador disser que outro agente está testando o mesmo
      projeto em paralelo, **não rode testes** e informe quais filtros
      deveriam ser rodados.
@@ -88,7 +89,7 @@ e corrigir **somente** os achados reportados, sem expandir escopo.
    navegador; quem confirma é a próxima rodada do `harness:visual-check-agent`.
    Rode só o spec do componente tocado, se existir.
 
-6. **Não commite** — o commit é do `harness:graduation-agent`.
+6. **Não commite** — o commit é do `harness:graduation-agent` (ou do `harness:pr-agent`, na correção da esteira).
 
 7. **Se um achado conflitar com uma decisão fechada do plano**, não resolva
    sozinho — registre o conflito no relatório (seção "Conflitos com

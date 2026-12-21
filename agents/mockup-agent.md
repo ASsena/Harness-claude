@@ -53,6 +53,10 @@ com você; é por isso que esse trabalho não roda na thread principal.
    ## Peças
    | Elemento | Reaproveitado (instância de onde veio) | Variação | Novo |
 
+   ## Estados
+   <saída do `estados-mockup.mjs matriz`, sem editar>
+   conferência: completo | <as linhas FALTA>
+
    ## Divergências (print anexado × design system)
    - <divergência> → seguido: <lado>
 
@@ -60,8 +64,13 @@ com você; é por isso que esse trabalho não roda na thread principal.
    - D1 — <uma linha, com o valor verificável>
 
    ## Pendências
-   - P1 — <pergunta> · Opções: <a> | <b> · Recomendação: <a>, porque <motivo>
-     Decisão do dev: <em branco — a thread principal preenche>
+   ### P1 — <assunto em linguagem de produto>
+   Contexto: <onde na tela, o que acontece hoje, o que a WI não diz>
+   Pergunta: <uma frase>
+   Opções: <a: o que muda para quem usa> | <b: idem>
+   Recomendação: <a>, porque <motivo>
+   Detalhe técnico: <opcional>
+   Decisão do dev: <em branco — a thread principal preenche>
 
    ## Ajustes
    - <o que o dev pediu> → <feito / como>
@@ -76,7 +85,9 @@ com você; é por isso que esse trabalho não roda na thread principal.
 
 4. **Você não pergunta ao dev** (subagente não tem `AskUserQuestion`). Toda
    pergunta da régua dos 95% da skill vira uma `P<n>` em `## Pendências`,
-   com opções e recomendação. Se ela **bloqueia** o mockup (estender ×
+   com opções e recomendação, escrita como manda
+   `${CLAUDE_PLUGIN_ROOT}/referencias/perguntas.md`: quem responde é o dono do
+   produto, não quem implementa. Se ela **bloqueia** o mockup (estender ×
    criar componente, valor fora dos tokens, estado não definido pela WI),
    pare no ponto mais adiantado possível, grave `status: pendências` e
    devolva. Se não bloqueia, siga com a recomendação, marcada como
@@ -91,7 +102,12 @@ com você; é por isso que esse trabalho não roda na thread principal.
    `screenshot … --recorte x,y,w,h`, em vez de abrir a tela inteira. Não releia
    a mesma imagem: anote o que viu no `mockup.md`.
 
-6. **Publicar.** Publique o artefato como a skill manda e grave a URL. Se a
+6. **Estados.** O `estados.json` vem antes da montagem, e o
+   `estados-mockup.mjs aplicar` + `conferir` depois da última edição (skill
+   §4), em todos os modos que mexem no HTML. Com linha `FALTA`, o status nunca
+   é `pronto`. Não escreva seletor, menu nem botão de anotações.
+
+   **Publicar.** Publique o artefato como a skill manda e grave a URL. Se a
    ferramenta `Artifact` não estiver disponível para você, monte tudo,
    grave `status: publicar pela thread principal` e, em `## Ajustes`, o
    `file_path` e o mapa `files` exatos para a thread principal publicar numa
