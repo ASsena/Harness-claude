@@ -357,6 +357,8 @@ async function screenshot() {
   const browser = await launch(chromium, false);
   const page = await (await browser.newContext({ viewport })).newPage();
   await page.goto(new URL(`file://${path.resolve(String(arquivo))}`).href, { waitUntil: 'load' });
+  // O seletor de estados (estados-mockup.mjs) não faz parte da tela: sai da foto.
+  await page.evaluate(() => document.getElementById('harness-estados')?.remove());
   await page.evaluate(() => document.fonts && document.fonts.ready);
   // --recorte x,y,w,h: salva só a região que a WI mudou — é o que se olha com Read,
   // em vez da tela inteira (uma imagem cheia por conferência pesa no contexto).

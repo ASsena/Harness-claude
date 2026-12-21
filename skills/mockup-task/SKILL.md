@@ -94,6 +94,31 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/capturar-tela.mjs" substituir --arquivo "<ht
 node "${CLAUDE_PLUGIN_ROOT}/scripts/capturar-tela.mjs" css-de     --arquivo "<doador.html>" --para "<html>" --data-dir "${CLAUDE_PLUGIN_DATA}"   # CSS de uma tela doadora
 ```
 
+**Antes de montar, escreva a lista de estados** em `<mockup>/original/estados.json`. É ela que diz o que precisa existir, e o dev vê a lista inteira no portão. Uma entrada em `telas` para **cada tela que a WI muda** (modal e painel contam como estado da tela onde abrem), com os seis tipos obrigatórios e os específicos da WI:
+
+```json
+{
+  "wi": 4035,
+  "telas": [{ "nome": "Inbox", "estados": [
+    { "tipo": "padrao", "arquivo": "Inbox - Decisão.html" },
+    { "tipo": "vazio", "arquivo": "Inbox - Decisão - vazio.html" },
+    { "tipo": "carregando", "nao_se_aplica": "a WI não muda o carregamento desta tela" },
+    { "tipo": "erro", "arquivo": "Inbox - Decisão - erro.html" },
+    { "tipo": "sem-permissao", "nao_se_aplica": "a tela inteira já some do menu sem a permissão" },
+    { "tipo": "sucesso", "nao_se_aplica": "não há ação de salvar" },
+    { "tipo": "especifico", "nome": "Filtro aplicado", "arquivo": "Inbox - Decisão - filtro aplicado.html" }
+  ] }],
+  "criterios": [
+    { "id": "CA1", "texto": "badge com a contagem", "arquivos": ["Inbox - Decisão.html"] },
+    { "id": "CA2", "texto": "evento gravado no log", "nao_visual": "só backend" }
+  ]
+}
+```
+
+- Todo critério de aceite da WI entra em `criterios`: ou aponta os arquivos que o mostram, ou diz por que não aparece em tela. Critério que se vê em tela e não cabe nos seis tipos pede um estado `especifico`.
+- `nao_se_aplica` leva o motivo em linguagem de quem usa o sistema; o dev lê esse texto. Não sabe se o estado se aplica, ou a WI não diz como ele é? É pergunta ao dev, não "não se aplica".
+- Monte **todos** os estados com arquivo. Não entregue parte deles para o dev pedir o resto.
+
 Fragmentos que você escreve vão para `tmp/mockup/fragmentos/`, fora de `<mockup>` (não são publicados).
 
 Liste o que a tela capturada já usa (pelos seletores `broker-*` e componentes de feature no DOM). Para cada elemento do pedido, nesta ordem:
@@ -110,8 +135,8 @@ Nunca invente cor, fonte, espaçamento ou raio fora dos tokens. Valor que o tema
 - Copie `"<Tela> - base.html"` para `"<Tela> - Decisão.html"` pelo shell (`cp`/`Copy-Item`) e **mexa só na região que a WI muda**, com `extrair` → editar o fragmento → `substituir`. O resto da página fica como capturado.
 - Peça vinda de doador: `extrair` a instância no arquivo do doador e rode `css-de --arquivo <doador> --para <Decisão>` uma vez (regras duplicadas não fazem mal; regras faltando quebram o visual).
 - Marque cada bloco com atributos, sem mudar layout: `data-componente="<seletor broker-* ou caminho>"`, `data-variacao="..."`, `data-novo="<nome proposto>"`. É o que o plano e o `/verify-visual` leem.
-- Anotações: com `substituir --seletor "body > script:last-of-type" --modo antes`, acrescente um botão fixo "mostrar anotações" (`position: fixed`, escondido por padrão no layout) que contorna cada bloco com *reaproveitado: X* ou *novo: Y*. Nada além disso é injetado.
-- **Estados**: um arquivo por estado — `"<Tela> - Decisão.html"` (padrão), `"<Tela> - Decisão - vazio.html"`, `"… - carregando.html"`, `"… - erro.html"`, e os de validação. Capturado de verdade quando possível (§3); editado a partir da Decisão quando não. Estado que a WI não definiu é pergunta ao dev.
+- **Seletor de estados e anotações: não escreva.** Nenhum menu, botão, link entre telas ou script seu entra no HTML. O seletor é um só para todos os mockups, no mesmo lugar e com o mesmo desenho, e quem o põe é o `estados-mockup.mjs` (abaixo). Ele também traz o botão "Anotações", que contorna os blocos marcados.
+- **Estados**: um arquivo por estado do `estados.json` — `"<Tela> - Decisão.html"` (padrão), `"<Tela> - Decisão - vazio.html"`, `"… - carregando.html"`, `"… - erro.html"`, e os demais. Capturado de verdade quando possível (§3); editado a partir da Decisão quando não. Estado que a WI não definiu é pergunta ao dev.
 - Dados: troque os dados reais do seed por fictícios plausíveis — região por região, com `extrair`/`substituir`, nunca lendo o arquivo inteiro — com o **vocabulário canônico** (`CLAUDE.md` §5). Nada de dado real de cliente no artefato: ele é uma página hospedada, a um compartilhamento de qualquer pessoa.
 - Cabeçalho em comentário HTML: WI, data, status (`rascunho` / `aprovado em <data>`), URL e data da captura.
 
@@ -124,6 +149,15 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/capturar-tela.mjs" comparar --a "<mockup>/or
 
 `percentual` acima de **0,5%** fora da região ignorada = você alterou algo que a WI não pede (ou um recurso faltou). Abra o `diff.png`, corrija e confira de novo. Não apresente ao dev antes de passar.
 
+**Pôr o seletor e conferir os estados**, por último e de novo depois de cada edição:
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/estados-mockup.mjs" aplicar  --pasta "<mockup>/original"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/estados-mockup.mjs" conferir --pasta "<mockup>/original"
+```
+
+A conferência acusa estado sem arquivo nem motivo, item que não abre, tela fora da lista, dois estados com a mesma imagem, critério de aceite descoberto e seletor feito à mão. **Qualquer linha `FALTA` impede publicar e apresentar.** O `screenshot` do `capturar-tela.mjs` já tira o seletor da foto, então ele não afeta a fidelidade.
+
 **Olhe pouco e recortado.** Cada imagem lida com `Read` fica no contexto até o fim da sessão. O `percentual` é o critério; para ver a região que a WI mudou, gere um recorte (`screenshot … --recorte x,y,w,h`) em vez de abrir a tela inteira, e não releia a mesma imagem.
 
 ### Pasta do mockup (`<mockup>`) — é o que o artefato publica
@@ -132,6 +166,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/capturar-tela.mjs" comparar --a "<mockup>/or
 tmp/mockup/wi-<id>-<slug>/<AAAA-MM-DD>/
   notes.md
   original/
+    estados.json                       ← telas, estados e critérios de aceite
     <Tela> - base.html                 ← captura da tela atual, intocada
     <Tela> - base.referencia.png       ← print da tela real
     <Tela> - Decisão.html              ← solução final, estado padrão
@@ -176,7 +211,7 @@ Cada decisão com **valor verificável** (px, token, copy, ordem). É isso que o
 O artefato **é** o mockup. Publique-o com a ferramenta `Artifact`, direto de `<mockup>`:
 
 - **Página:** `file_path` = `<mockup>/original/<Tela> - Decisão.html`; título `WI <id> — <Tela> (mockup)`.
-- **`files`** (caminhos publicados relativos à página, ou seja, à pasta `original/`): os outros estados (`<Tela> - Decisão - <estado>.html`), `assets/…`, `<Tela> - base.referencia.png` e `notes.md` (origem: `<mockup>/notes.md`). Assim o artefato carrega tudo o que a verificação visual precisa, mesmo noutra máquina.
+- **`files`** (caminhos publicados relativos à página, ou seja, à pasta `original/`): os outros estados (`<Tela> - Decisão - <estado>.html`), `estados.json`, `assets/…`, `<Tela> - base.referencia.png` e `notes.md` (origem: `<mockup>/notes.md`). Assim o artefato carrega tudo o que a verificação visual precisa, mesmo noutra máquina.
 - **Não redesenhe nada:** o artefato é a captura editada — sem trocar fonte, cor, espaçamento, sem tema escuro, sem tokens de tema do artefato, sem "melhorar". A fidelidade ao app vence qualquer convenção de página de artefato; se a ferramenta exigir, acrescente só um `<title>`.
 - **Grave a URL** devolvida em `<mockup>/artefato.txt` e no cabeçalho do `notes.md`.
 - **Ajuste pedido pelo dev:** edite os arquivos em `<mockup>` e republique **o mesmo** artefato (passando a URL) — nunca um artefato novo, nunca uma segunda versão em outro lugar.
@@ -188,13 +223,14 @@ O artefato **é** o mockup. Publique-o com a ferramenta `Artifact`, direto de `<
 
 Apresente ao dev, curto:
 
-- o link do artefato — é ele que o dev revisa (os estados estão dentro dele);
+- o link do artefato — é ele que o dev revisa (os estados estão dentro dele, no seletor do canto inferior direito);
+- **a matriz completa de telas e estados**, com o link de cada um e o motivo dos que não se aplicam: a saída de `node "${CLAUDE_PLUGIN_ROOT}/scripts/estados-mockup.mjs" matriz --pasta "<mockup>/original"`, inteira. Os links abrem o arquivo local; no artefato, o estado se escolhe pelo seletor;
 - o percentual de fidelidade do `comparar` fora da região alterada;
 - a tabela de peças;
 - divergências entre o print anexado e o design system, e qual lado o mockup seguiu;
 - o que foi decidido por ser fato do repo, e o que ainda é pergunta.
 
-Perguntas pendentes seguem a régua dos 95%: **uma por vez, sempre com recomendação**. Itere até o dev aprovar. Dentro do `plan-task-agent`, quem roda esta skill é o `harness:mockup-agent`: ele não apresenta nada nem pergunta — grava o material e as pendências em `tmp/pipeline/wi-<id>/mockup.md`, e a aprovação é o portão 3.1 do `plan-task-agent`.
+Perguntas pendentes seguem a régua dos 95%: **uma por vez, sempre com recomendação**, escritas como manda `${CLAUDE_PLUGIN_ROOT}/referencias/perguntas.md` (contexto primeiro, linguagem de quem usa o sistema). Itere até o dev aprovar. Dentro do `plan-task-agent`, quem roda esta skill é o `harness:mockup-agent`: ele não apresenta nada nem pergunta — grava o material e as pendências em `tmp/pipeline/wi-<id>/mockup.md`, e a aprovação é o portão 3.1 do `plan-task-agent`.
 
 **Sem aprovação, o `/plan-task` não grava o plano.** Mockup em rascunho não entra em commit.
 

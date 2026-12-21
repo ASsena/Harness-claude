@@ -14,12 +14,12 @@ Automatiza a "verificação manual com o mockup aberto ao lado" que os planos de
 
 - **Plano** — o `visual_reference:` do frontmatter aponta o **artefato** do mockup (o único mockup; não há cópia no repo) e o `visual_local:` aponta o HTML da Decisão na pasta de trabalho local de onde ele foi publicado. Sem `visual_reference` e sem fatia de tela citando mockup: devolva "sem verificação visual" e pare. Plano antigo com `visual_reference` apontando para `_imports/claude-design/` no repo: use esse caminho como a pasta local.
 - **Fontes das decisões**, nesta precedência: a §Especificação visual da spec (`backlog/tasks/<id>-<slug>.md`) → o `notes.md` do mockup → o HTML da Decisão. A spec é a fonte; o mockup é insumo (ADR-0011).
-- **Pasta local do mockup** — `<pasta do mockup>` é a pasta `original/` que contém o HTML da Decisão, com os estados, `assets/` e `<Tela> - base.referencia.png` (o `notes.md` fica na pasta pai, localmente, ou ao lado da Decisão, quando baixado do artefato). Obtenha nesta ordem:
+- **Pasta local do mockup** — `<pasta do mockup>` é a pasta `original/` que contém o HTML da Decisão, com os estados, `estados.json`, `assets/` e `<Tela> - base.referencia.png` (o `notes.md` fica na pasta pai, localmente, ou ao lado da Decisão, quando baixado do artefato). Obtenha nesta ordem:
   1. o `visual_local` do plano, se existir nesta máquina;
   2. senão, baixe do artefato com a ferramenta `Artifact` (`action: "list"`, `scope: "files"` com a URL do `visual_reference` para ver os caminhos; depois `action: "read"` com `paths` e `out_dir` = `tmp/pipeline/wi-<id>/visual/mockup/`);
   3. sem pasta local e sem a ferramenta `Artifact`: veredicto "Escalado ao dev" — não reconstrua o mockup e não o compare de memória.
 - **Pasta de trabalho** `tmp/pipeline/wi-<id>/` e a **rodada**, informados pelo orquestrador. Avulsa: crie a pasta e use rodada 1.
-- **Rodada N > 1:** leia `visual-R<N-1>.md` e os `fix-R<N-1>-*.md` para o de-para (§7).
+- **Rodada N > 1:** leia `visual-R<N-1>.md` e os `fix-R<N-1>-*.md` para o de-para (§7), e confira **só a lista fechada** que o orquestrador passou: os estados que falharam e as telas que o fix tocou. O resto já foi aprovado e o relatório diz "não reconferido (aprovado na R<N-1>)".
 - **Rodada `M<n>-r<r>`** (conflito de merge resolvido em tela): confira só a região dos arquivos de conflito do `merge-M<n>.md`; saída `visual-M<n>-r<r>.md`, IDs `VM<n>.<r>-XX`.
 
 ---
@@ -32,7 +32,7 @@ Uma linha por coisa verificável:
 |---|---|
 | Cada decisão `D<n>` | posição, ordem, tamanho (px), token de cor (com o valor), tipografia, gap, copy exata, aria |
 | Cada `data-componente` / `data-novo` do HTML da Decisão (liste com `node "${CLAUDE_PLUGIN_ROOT}/scripts/capturar-tela.mjs" pecas --arquivo "<Decisão>" --data-dir "${CLAUDE_PLUGIN_DATA}"` — **nunca** `Read` na captura; o hook bloqueia) | o bloco existe na tela, na mesma região, com o componente decidido |
-| Cada estado do mockup | padrão, vazio, carregando, erro, validação (um arquivo `… - Decisão - <estado>.html` por estado) |
+| Cada estado do mockup | cada estado com `arquivo` no `estados.json` (mockup antigo sem ele: um arquivo `… - Decisão - <estado>.html` por estado) |
 | Larguras | desktop (1440×900) e, se o mockup tiver, a estreita (390×844) |
 
 Para cada item, diga **como** verificar: estilo computado, presença no DOM, texto, ou comparação visual. Item que nenhuma fonte define com valor não é verificável — registre como tal, não invente o gabarito. **"Colisões aceitas" do `notes.md` não são achados.**
@@ -73,7 +73,7 @@ Ferramentas do Playwright MCP do plugin (`mcp__plugin_harness_playwright__*`; se
 
 Para cada largura × estado:
 
-1. **Mockup:** abra o HTML do estado (`http://127.0.0.1:4499/<Tela> - Decisão[ - <estado>].html`; imports antigos podem ter abas no topo em vez de um arquivo por estado), capture `mock-<estado>-<largura>.png`.
+1. **Mockup:** abra o HTML do estado (`http://127.0.0.1:4499/<Tela> - Decisão[ - <estado>].html`; imports antigos podem ter abas no topo em vez de um arquivo por estado), tire o seletor com `browser_evaluate` (`document.getElementById('harness-estados')?.remove()`: ele não faz parte da tela) e capture `mock-<estado>-<largura>.png`.
 2. **App:** navegue até a rota da tela, chegue ao estado, capture `app-<estado>-<largura>.png`.
 
 Chegar aos estados:
@@ -107,7 +107,7 @@ Mesmo esquema do `/execute-review` §3, para o `/execute-fix` consumir sem adapt
 - **ID:** `V<rodada>-<nn>` (ex.: `V1-01`). **Eixo:** `Visual`.
 - 🔴 **Bloqueante** — elemento ou estado ausente, componente diferente do decidido, copy errada, layout quebrado (sobreposição, overflow não aceito nas colisões).
 - 🟡 **Importante** — elemento certo com valor fora: px, token, gap, ordem, tipografia.
-- 🔵 **Sugestão** — diferença perceptível que nenhuma decisão cobre. **Não vai para o fix**; fica para o dev decidir.
+- 🔵 **Produto** — diferença que o usuário percebe e nenhuma decisão cobre: só o dono do produto pode dizer qual lado vale. Escreva como pergunta de produto (`${CLAUDE_PLUGIN_ROOT}/referencias/perguntas.md`). **Não vai para o fix.** Qualidade de código nunca é 🔵, nem entra neste relatório: é do code review.
 
 Cada achado traz: tela/rota, largura, estado, seletor, **esperado × observado**, as capturas como evidência, o **arquivo provável** a corrigir (pela fatia do plano) e a **correção esperada**, concreta.
 
@@ -131,7 +131,7 @@ Cada achado traz: tela/rota, largura, estado, seletor, **esperado × observado**
 ### 🔴 Bloqueantes
 - **V<N>-01** [Visual] `<arquivo provável>` — <rota · largura · estado> <descrição>. Esperado: <x>. Observado: <y> [visto]. Evidência: <capturas>. Correção esperada: <o que fazer>.
 ### 🟡 Importantes
-### 🔵 Sugestões (não vão para fix)
+### 🔵 Produto (decisão do dono, não vai para fix)
 
 ## Não verificado
 | Item | Motivo |

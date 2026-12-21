@@ -39,8 +39,8 @@ Você é o agente de implementação rodando em **{{BACKEND_DESC}}** dentro do p
 
 5a. **Testes só dirigidos (rule 110 / ADR-0037).** O ciclo TDD roda com
    `--filter` (backend) ou o spec específico (frontend). **Nunca rode
-   `devops/scripts/run-gate.ps1`** nem a suíte inteira — o gate é do
-   `harness:graduation-agent`.
+   `devops/scripts/run-gate.ps1`** nem a suíte inteira — o gate é a
+   esteira do PR, que o `harness:pr-agent` acompanha.
 
 6. **Ambiguidade abaixo de 95%: pare e devolva.** Você roda como subagente
    não-interativo e não consegue perguntar ao dev. Não chute: interrompa a
