@@ -134,6 +134,26 @@ Mostra, por WI, o contexto enviado ao Opus, ao Sonnet, ao Grok e ao Gemini (fam�
 
 Testes: `node --test scripts/*.test.mjs hooks/*.test.mjs` (os do runner usam um CLI falso em `scripts/testes/cli-falso.mjs`; nada sai da máquina).
 
+### Métricas por WI
+
+```
+node scripts/metricas.mjs resumo --wi 4079     # grava ~/.claude/brixbroker/metricas/wi-4079.json e tmp/pipeline/wi-4079/metricas.md
+node scripts/metricas.mjs painel               # recalcula as WIs de tmp/pipeline/ e grava ~/.claude/brixbroker/metricas/painel.html
+node scripts/metricas.mjs escape --wi 4079 --descricao "anexo some ao trocar de aba" --achado-em "bug 4301" --cor 🔴
+```
+
+O `pipeline-agent` roda `resumo` e `painel` no fim de cada WI. Rode da raiz do repositório de trabalho (ou passe `--cwd`). Por WI:
+
+- **Custo por etapa e por agente e modelo**, a partir do `pipeline-tokens.csv`, a preço de tabela da API (cache escrito como 5 minutos). É peso para comparar WIs, não a conta. Grok e Gemini entram só como contexto.
+- **Revisão até o verde:** rodadas de review, passagens da final, fixes de review e escalações; à parte, correções de compilação, da master e da esteira (contadas pelos arquivos do `WorkDir`).
+- **Achados por cor e origem** (pré-review, review rodada 1, rodadas seguintes, visual, final, escalação, recorte), e por eixo. Conta só achados novos de cada relatório.
+- **Defeitos que escaparam:** os registrados com `escape` depois do merge, e as correções que só a esteira pegou.
+- **Perguntas a você:** dúvidas e escalações, e quantas foram `reformulada:` (ver `referencias/perguntas.md`); portões e pedidos de permissão contam à parte.
+- **Mockup:** rodadas no portão até a primeira aprovação.
+- **Tempo:** total (união das fases, sem contar duas vezes as aninhadas), do harness, esperando você e de esteira.
+
+O JSON por WI fica fora do `tmp/`, então o painel mantém as WIs cuja pasta já foi apagada.
+
 ## Fluxo no Orca
 
 Uma WI = um worktree = uma branch, e as duas sessões rodam nesse mesmo worktree:
@@ -143,7 +163,7 @@ Uma WI = um worktree = uma branch, e as duas sessões rodam nesse mesmo worktree
 2. Terminal 1, preparo: `claude --agent harness:plan-task-agent "<WI>"`.
 3. Terminal novo no **mesmo worktree**, execução: `claude --agent harness:pipeline-agent "executar wi-<id>"`. O pipeline abre o painel de atividade num terminal do Orca. As fatias vão para o Grok 4.6 (Kilo Code) por baixo, em paralelo (reserva `agy`, depois Claude), são conferidas por script e retestadas; na graduação, pré-review e fixes no Grok, review no Opus, push e PR no Sonnet.
 4. Outras WIs: outro worktree, outra dupla de terminais. Os worktrees não se enxergam, então rodam em paralelo.
-5. A cada 2–3 WIs: `node scripts/tokens.mjs comparar`.
+5. A cada 2–3 WIs: abra o painel de métricas (`node scripts/metricas.mjs painel`, ver "Métricas por WI").
 
 ### Subagentes visíveis no Orca
 

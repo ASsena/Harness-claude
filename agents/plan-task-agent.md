@@ -145,7 +145,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/scrip
 | `pre-analise` | trabalho | início do 4 | fim do 4 |
 | `ondas` | trabalho | início do 5 | fim do 5 |
 | `portao-plano` | **espera** | pergunta do 6 | resposta do dev |
-| `pergunta` | **espera** | qualquer outra `AskUserQuestion` (régua dos 95%, modo, divergência) | resposta do dev (`-Nota` com o tema em poucas palavras) |
+| `pergunta` | **espera** | qualquer outra `AskUserQuestion` (régua dos 95%, modo, divergência) | resposta do dev (`-Nota` com o tema em poucas palavras; `reformulada: <tema>` se precisou perguntar de novo) |
 
 As fases de espera ficam **dentro** das de trabalho (ex.: `pergunta` dentro
 de `planejamento`); o resumo desconta toda espera do total.
