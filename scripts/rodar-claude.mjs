@@ -61,11 +61,21 @@ function matarArvore(child) {
   }
 }
 
+// Com shell no Windows, o Node só junta os argumentos com espaço: sem aspas, `Bash(git diff:*)` ou
+// `C:\Program Files\...` chegam partidos.
+export function aspasCmd(s) {
+  const t = String(s);
+  if (t && !/[\s"&|<>^()%!,;=]/.test(t)) return t;
+  return `"${t.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`;
+}
+
 export function rodar({ bin = 'claude', args, prompt, cwd, timeoutSec }) {
   return new Promise((resolve) => {
-    const child = spawn(bin, args, {
+    const win = process.platform === 'win32';
+    const [cmd, a] = win ? [[bin, ...args].map(aspasCmd).join(' '), []] : [bin, args];
+    const child = spawn(cmd, a, {
       cwd,
-      shell: process.platform === 'win32', // claude é um .cmd no Windows
+      shell: win, // claude pode ser um .cmd no Windows
       windowsHide: true,
       detached: process.platform !== 'win32', // grupo próprio para matar a árvore no Linux/macOS
       stdio: ['pipe', 'pipe', 'pipe'],

@@ -384,7 +384,9 @@ describe('smoke com CLI falso', () => {
   });
 
   it('kilo sem modelo configurado: lista os ids com "grok"', () => {
-    const r = rodar(['--smoke', '--backend', 'kilo'], { HARNESS_KILO_MODEL: '' });
+    const config = path.join(base.dir, 'config-sem-modelo.json');
+    fs.writeFileSync(config, JSON.stringify({ modelos: { kilo: '' }, agentes: {} }));
+    const r = rodar(['--smoke', '--backend', 'kilo'], { HARNESS_KILO_MODEL: '', HARNESS_CONFIG: config });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /sem modelo configurado/);
     assert.match(r.stdout, /kilo\/x-ai\/grok-4\.6/);

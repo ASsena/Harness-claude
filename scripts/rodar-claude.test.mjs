@@ -33,6 +33,26 @@ describe('rodar-claude', () => {
     assert.ok(f.includes('WebFetch'));
   });
 
+  it('argumentos com espaço e parênteses chegam inteiros, também por .cmd', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'harness rc-')); // espaço no caminho de propósito
+    const eco = path.join(dir, 'eco.mjs');
+    fs.writeFileSync(eco, 'console.log(JSON.stringify(process.argv.slice(2)));\n');
+    const enviados = [...buildClaudeArgs('visual-check', { env: {} }), 'a "b" c'];
+    try {
+      const r = await rodar({ bin: process.execPath, args: [eco, ...enviados], prompt: '', cwd: dir, timeoutSec: 20 });
+      assert.equal(r.status, 0, r.stderr);
+      assert.deepEqual(JSON.parse(r.stdout), enviados);
+      if (process.platform === 'win32') {
+        const cmd = path.join(dir, 'eco.cmd');
+        fs.writeFileSync(cmd, `@"${process.execPath}" "%~dp0eco.mjs" %*\r\n`);
+        const args = buildClaudeArgs('visual-check', { env: {} });
+        const c = await rodar({ bin: cmd, args, prompt: '', cwd: dir, timeoutSec: 20 });
+        assert.equal(c.status, 0, c.stderr);
+        assert.deepEqual(JSON.parse(c.stdout), args);
+      }
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+
   it('timeout encerra a árvore do processo e sai 124', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'harness-rc-'));
     const fake = path.join(dir, 'lento.mjs');
