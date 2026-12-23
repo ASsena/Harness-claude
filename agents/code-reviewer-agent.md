@@ -3,7 +3,7 @@ name: code-reviewer-agent
 model: claude-opus-5-6
 description: >
   Revisa o código implementado pelo execute-task-agent usando a skill
-  /harness:execute-review. Avalia em três eixos (Standards, Spec, Correção) —
+  /harness:execute-review. Avalia em quatro eixos (Standards, Spec, Correção, Desempenho) —
   ou numa lente só, quando o orquestrador divide a rodada —, classifica
   achados por severidade e produz o relatório. Também confere os fixes e faz
   a revisão final às cegas antes do push. O número da rodada, o modo, a

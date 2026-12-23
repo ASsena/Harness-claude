@@ -1,4 +1,4 @@
-# Modo: correção (lente B; também no modo completo)
+# Modo: correção e desempenho (lente B; também no modo completo)
 
 | Ler na pasta da WI | Recorte | Saída | IDs |
 |---|---|---|---|
@@ -30,3 +30,22 @@ Critérios da `060-dotnet-code-style-tests.mdc`, §"Desenho de teste" (abra a se
 - **O que foi chamado de "opcional", "fora de escopo" ou "resíduo" é mesmo isso?** O que o próprio fix precisou para funcionar não é opcional; se o padrão existe nos irmãos, o ônus é de quem implementou mostrar por que não se aplica.
 
 Você **pode e deve** rodar teste dirigido (projeto único, `--filter`) quando houver dúvida real e for barato — isso é verificação, não gate. O gate é a esteira do PR. Declare no relatório o que rodou e o que deixou de rodar e por quê; silêncio não se distingue de esquecimento.
+
+## 3. Escala e desempenho (eixo Desempenho)
+
+A pergunta aqui é **se o código continua de pé quando o volume cresce**. Para cada consulta, endpoint, job e lista nova ou alterada, pense no maior cliente plausível e escreva o volume no cenário ("corretora com 50 mil contatos", "lote de 2 mil propostas"). Se a spec ou o plano dão um número, use o deles; se não, diga que o volume é suposição sua.
+
+- **Banco:** consulta dentro de laço (N+1, também em `foreach` com `await` de repositório); `Include` que carrega coleção inteira para usar um campo; leitura sem `AsNoTracking()` ou duas coleções sem `AsSplitQuery()`/`AsSingleQuery()` (`040-infrastructure-layer.mdc`); `ToList()` antes do `Where`/`Skip`/`Take`, filtrando em memória; filtro, ordenação ou junção nova por coluna sem índice na configuração ou na migration; `Count()` seguido de busca quando um só basta.
+- **Listas e APIs:** endpoint ou consulta que devolve lista sem paginação nem teto, onde os irmãos paginam (`100-fullstack-contracts.mdc`); exportação ou relatório que monta tudo em memória; payload que traz o agregado inteiro para a tela mostrar três campos.
+- **Escrita em lote e jobs:** `SaveChanges` por item num laço grande; transação que segura muitas linhas por muito tempo; job ou reprocessamento sem lote, sem cursor ou que relê tudo a cada execução; chamada externa por item sem limite de concorrência nem timeout.
+- **Memória e cache:** coleção estática ou cache que só cresce; arquivo ou stream carregado inteiro; cache sem expiração ou sem chave por tenant.
+- **Frontend:** `@for` sem `track` estável (`090-angular-routing-performance-tests.mdc`); lista longa sem paginação ou virtualização onde a spec prevê volume; chamada HTTP repetida a cada digitação sem `debounceTime`/`switchMap`; método pesado chamado no template; rota nova fora do lazy loading.
+
+**Severidade:** 🔴 quando o cenário com o volume escrito quebra a entrega (timeout, estouro de memória, tela que não carrega, bloqueio de tabela). 🟡 quando a rule de desempenho não foi seguida ou o custo cresce sem limite com o volume, mas ainda funciona. Otimização que só ganha milissegundos, sem cenário de crescimento, **não é achado**: o eixo é escala, não micro-otimização. Com dúvida que só uma medição tira, anote em "Verificações executadas" e não abra achado.
+
+**Seção extra do relatório:**
+
+```markdown
+## Escala e desempenho
+<pontos quentes conferidos (consultas, endpoints, jobs, listas) e o volume suposto; "nada sensível a volume no diff" se for o caso>
+```

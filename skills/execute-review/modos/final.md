@@ -12,7 +12,7 @@ A rodada 1 já leu o diff inteiro em duas lentes. Aqui são duas perguntas, nest
 
 O diff é `git diff <sha_master>...HEAD`. Comece pelo `--stat` e, **para cada critério**, vá aos arquivos que o realizam e siga o caminho de ponta a ponta (tela → chamada → handler → persistência → resposta → tela), lendo o código e o teste que o prova. Critério sem código, sem teste ou que falha num cenário concreto é achado.
 
-No caminho de cada critério, procure o que derruba a entrega: autorização, tenant/RLS, estado de erro, contrato entre API e frontend, migration. Arquivo do diff que não serve a critério nenhum: olhe por que está ali (escopo extra é achado).
+No caminho de cada critério, procure o que derruba a entrega: autorização, tenant/RLS, estado de erro, contrato entre API e frontend, migration, e consulta ou lista que cresce sem limite com o volume (seção 3 de `modos/correcao.md`, só nos arquivos do caminho). Arquivo do diff que não serve a critério nenhum: olhe por que está ali (escopo extra é achado).
 
 ## 2. O que mudou depois da rodada 1 está certo?
 

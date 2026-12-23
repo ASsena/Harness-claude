@@ -63,7 +63,7 @@ Tire a foto: `node "<plugin>/scripts/foto-arvore.mjs" foto --workdir <WorkDir> -
 
 **Modelo do revisor:** a primeira leitura (rodada 1, passagem 1 da final, `r1` de recorte) roda em Opus, o do frontmatter: não passe `model`. Quem só confere fix (rodadas 2 e 3, passagem 2, `r2`, `review-E<n>`) roda em Sonnet: passe `model: "sonnet"` na chamada do Agent.
 
-Invoque **no mesmo bloco, em paralelo**, dois `harness:code-reviewer-agent` com o plano, a pasta, "rodada 1", o SHA-base e a lente: **A, conformidade** (`review-R1-A.md`) e **B, correção** (`review-R1-B.md`). Com `visual_reference` no frontmatter do plano, junto vai o `harness:visual-check-agent` (rodada 1, `visual-R1.md`).
+Invoque **no mesmo bloco, em paralelo**, dois `harness:code-reviewer-agent` com o plano, a pasta, "rodada 1", o SHA-base e a lente: **A, conformidade** (`review-R1-A.md`) e **B, correção e desempenho** (`review-R1-B.md`). Com `visual_reference` no frontmatter do plano, junto vai o `harness:visual-check-agent` (rodada 1, `visual-R1.md`).
 
 O veredicto da rodada é o pior dos três. "Escalado ao dev" vira escalação (`review`, ou `visual` se veio do visual). Mesmo arquivo:linha e mesma correção nas duas lentes: um achado só, com os dois IDs.
 
