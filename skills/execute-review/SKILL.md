@@ -1,6 +1,6 @@
 ---
 name: "execute-review"
-description: "Revisa código implementado pelo /execute-implement ou corrigido pelo /execute-fix: code review em três eixos (Standards, Spec, Correção), em lentes paralelas ou num revisor só, verificação só do que os fixes mudaram e revisão final às cegas antes do PR; relatório de achados estruturado, controle de iterações (máx 3). Sem gate — o gate é a esteira do PR."
+description: "Revisa código implementado pelo /execute-implement ou corrigido pelo /execute-fix: code review em quatro eixos (Standards, Spec, Correção, Desempenho), em lentes paralelas ou num revisor só, verificação só do que os fixes mudaram e revisão final às cegas antes do PR; relatório de achados estruturado, controle de iterações (máx 3). Sem gate — o gate é a esteira do PR."
 ---
 
 # /execute-review — Revisa a implementação em três eixos
@@ -16,7 +16,7 @@ Dentro do pipeline, o modo, a rodada (ou passagem) e a baseline vêm do orquestr
 | Modo | Arquivo | Para quê |
 |---|---|---|
 | **lente A, conformidade** | `modos/conformidade.md` | rodada 1, em paralelo com a lente B |
-| **lente B, correção** | `modos/correcao.md` | rodada 1, em paralelo com a lente A |
+| **lente B, correção e desempenho** | `modos/correcao.md` | rodada 1, em paralelo com a lente A |
 | **completo** (avulso) | os dois acima | revisão única |
 | **verificação** (rodadas 2 e 3, passagem 2 da final) e **recorte** (M, C, E) | `modos/verificacao.md` | conferir os fixes |
 | **final às cegas** | `modos/final.md` | passagem 1 da final, antes do push |
@@ -43,7 +43,7 @@ Você **pode** rodar teste dirigido (projeto único, `--filter`) quando a dúvid
 ## 3. Classificar achados
 
 - **ID:** o prefixo está na tabela do seu modo. `M<n>`, `C<n>`, `B<n>` e `E<n>` sozinhos já são IDs de conflitos, falhas da esteira, erros de compilação e perguntas: não use.
-- **Eixo:** `Standards`, `Spec` ou `Correção`.
+- **Eixo:** `Standards`, `Spec`, `Correção` ou `Desempenho` (escala e performance, seção 3 de `modos/correcao.md`).
 - **Severidade:**
 
 | | Quando | Quem resolve |
@@ -77,7 +77,7 @@ Cada achado traz arquivo e linha, o que está errado e por quê, e a **correçã
 ## Achados
 
 ### 🔴 Bloqueantes
-- **<ID>** [Standards|Spec|Correção] `<arquivo>:<linha>` — <descrição>. Cenário: <entrada/estado → resultado errado>. Correção esperada: <o que fazer>.
+- **<ID>** [Standards|Spec|Correção|Desempenho] `<arquivo>:<linha>` — <descrição>. Cenário: <entrada/estado → resultado errado>. Correção esperada: <o que fazer>.
 
 ### 🟡 Importantes
 <mesmo formato>
