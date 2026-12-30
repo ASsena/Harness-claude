@@ -80,7 +80,8 @@ Chegar aos estados:
 
 - **padrão:** dados do seed local;
 - **vazio:** um filtro sem resultado ou um contexto sem dados, se a tela permitir;
-- **carregando / erro:** intercepte a resposta **dentro do navegador** — `browser_run_code_unsafe` com `page.route(...)` atrasando a chamada ou devolvendo 500 para a rota da API daquela tela. Use só para isso, só contra o app local. Se não der, o item fica **não verificado** — nunca altere código, banco ou API para provocar o estado.
+- **carregando / erro:** intercepte a resposta **dentro do navegador** — `browser_run_code_unsafe` com `page.route(...)` atrasando a chamada ou devolvendo 500 para a rota da API daquela tela. Use só para isso e para o item abaixo, só contra o app local. Se não der, o item fica **não verificado** — nunca altere código, banco ou API para provocar o estado.
+- **texto longo / muitos itens:** intercepte a resposta da API daquela tela **dentro do navegador** e altere só os valores ou a quantidade de registros, mantendo o formato real. Vale a mesma proteção: só contra o app local, sem alterar código, banco ou API. Registre a troca **antes** de abrir a tela, porque alguns dados já carregam no login. Antes de comparar, confirme que os dados trocados aparecem na tela; se não aparecem, o item fica **não verificado**. Nunca salve nada com os dados trocados.
 
 Registre no relatório o caminho de cada captura que a ferramenta devolver.
 
