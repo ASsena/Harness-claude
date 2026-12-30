@@ -106,6 +106,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/capturar-tela.mjs" css-de     --arquivo "<do
     { "tipo": "erro", "arquivo": "Inbox - Decisão - erro.html" },
     { "tipo": "sem-permissao", "nao_se_aplica": "a tela inteira já some do menu sem a permissão" },
     { "tipo": "sucesso", "nao_se_aplica": "não há ação de salvar" },
+    { "tipo": "especifico", "nome": "Texto longo", "arquivo": "Inbox - Decisão - texto longo.html" },
+    { "tipo": "especifico", "nome": "Muitos itens", "nao_se_aplica": "a WI não muda a lista, só o cabeçalho" },
     { "tipo": "especifico", "nome": "Filtro aplicado", "arquivo": "Inbox - Decisão - filtro aplicado.html" }
   ] }],
   "criterios": [
@@ -117,6 +119,9 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/capturar-tela.mjs" css-de     --arquivo "<do
 
 - Todo critério de aceite da WI entra em `criterios`: ou aponta os arquivos que o mostram, ou diz por que não aparece em tela. Critério que se vê em tela e não cabe nos seis tipos pede um estado `especifico`.
 - `nao_se_aplica` leva o motivo em linguagem de quem usa o sistema; o dev lê esse texto. Não sabe se o estado se aplica, ou a WI não diz como ele é? É pergunta ao dev, não "não se aplica".
+- **Toda tela leva também os estados `especifico` "Texto longo" e "Muitos itens"**, com esses nomes exatos. Cada um tem arquivo, ou `nao_se_aplica` com o motivo. "O dado costuma ser curto" não é motivo.
+  - **Texto longo** se aplica quando a região que a WI muda mostra texto digitado por alguém ou vindo de fora: nome, e-mail, descrição, tag. Use o tamanho máximo que o backend aceita; se não achar o limite, 120 caracteres, e registre isso no `notes.md`. Inclua um valor sem espaços, como um e-mail comprido. Não alongue CPF, CNPJ, telefone, valor, data nem status.
+  - **Muitos itens** se aplica quando a região mostra uma quantidade que varia: linhas, cards, opções de um modal, tags numa célula. Use 50 registros; para tags ou pessoas numa célula, 12.
 - Monte **todos** os estados com arquivo. Não entregue parte deles para o dev pedir o resto.
 
 Fragmentos que você escreve vão para `tmp/mockup/fragmentos/`, fora de `<mockup>` (não são publicados).
@@ -137,6 +142,20 @@ Nunca invente cor, fonte, espaçamento ou raio fora dos tokens. Valor que o tema
 - Marque cada bloco com atributos, sem mudar layout: `data-componente="<seletor broker-* ou caminho>"`, `data-variacao="..."`, `data-novo="<nome proposto>"`. É o que o plano e o `/verify-visual` leem.
 - **Seletor de estados e anotações: não escreva.** Nenhum menu, botão, link entre telas ou script seu entra no HTML. O seletor é um só para todos os mockups, no mesmo lugar e com o mesmo desenho, e quem o põe é o `estados-mockup.mjs` (abaixo). Ele também traz o botão "Anotações", que contorna os blocos marcados.
 - **Estados**: um arquivo por estado do `estados.json` — `"<Tela> - Decisão.html"` (padrão), `"<Tela> - Decisão - vazio.html"`, `"… - carregando.html"`, `"… - erro.html"`, e os demais. Capturado de verdade quando possível (§3); editado a partir da Decisão quando não. Estado que a WI não definiu é pergunta ao dev.
+- **Texto longo e muitos itens: decida, não só mostre.** Para cada um, resolva o comportamento e registre no `D<n>` do elemento. A rule da área vence; sem rule, parta destes padrões:
+
+  | Caso | Padrão |
+  |---|---|
+  | Texto livre em tabela | uma linha com "...", largura máxima na coluna e texto inteiro na dica |
+  | Descrição em card ou lista | até duas linhas, depois "..." |
+  | CPF, CNPJ, telefone, valor, data, status | nunca corta |
+  | Mensagem de erro, aviso ou confirmação | nunca corta: quebra a linha |
+  | Várias tags ou pessoas na célula | as primeiras e "+N", com acesso às demais |
+  | Muitos itens no modal | só o conteúdo rola; título e botões ficam visíveis |
+
+  A dica não aparece no HTML parado: escreva no `notes.md` que ela existe e o que mostra.
+- **Olhe os dois estados em `1440x900` e, se a tela é responsiva, em `390x844`** (`screenshot` com `--recorte`). Procure: página rolando para o lado, coluna que empurra as outras para fora, texto cortado sem "...", rótulo de campo ou botão cortado, título ou botão do modal fora da vista. O `comparar` não acusa nada disso.
+- **Problema que já existe fora da região da WI:** não corrija no mockup. Registre em "Colisões aceitas" como "já existia" e avise o dev.
 - Dados: troque os dados reais do seed por fictícios plausíveis — região por região, com `extrair`/`substituir`, nunca lendo o arquivo inteiro — com o **vocabulário canônico** (`CLAUDE.md` §5). Nada de dado real de cliente no artefato: ele é uma página hospedada, a um compartilhamento de qualquer pessoa.
 - Cabeçalho em comentário HTML: WI, data, status (`rascunho` / `aprovado em <data>`), URL e data da captura.
 
@@ -190,6 +209,8 @@ Captura: <url> em <data>, <viewport> (base intocada em `original/<Tela> - base.h
 - **D1 — <elemento> → <opção escolhida>**
   - posição, tamanho em px, token de cor (com o valor), tipografia, gap;
   - estados (vazio, sem dado, erro) e copy exata;
+  - texto longo: corta, quebra ou limita, com a largura ou o número de linhas, e onde se lê o texto inteiro;
+  - muitos itens: o que rola, o que fica fixo e a altura máxima;
   - acessibilidade (aria, foco, tooltip).
   Motivo: <uma linha>.
 
